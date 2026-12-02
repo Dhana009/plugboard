@@ -44,6 +44,10 @@ answer is a lit jack, a free jack is a request, and every answer carries a "read
 * Good, because requests go to GitHub issues, so no server is needed yet
 * Bad, because matching is by words for now; a feature described with other words can be missed (the near-miss
   "closest" answer softens this)
+* Bad, because a board with cables, a character and animation costs more to build and keep than a list. Accepted,
+  because "an experience, not just the page" is one of DJ's three asks, and kept small: one page of plain HTML, CSS
+  and JavaScript with no build step and no server, features as data in `features.js`, and the character's parts named
+  so animation is added to the same drawing instead of redrawn
 
 ### Confirmation
 
