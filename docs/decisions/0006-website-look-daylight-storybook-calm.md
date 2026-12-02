@@ -27,6 +27,7 @@ the moment Patch finds the answer stands out?
 * Colour: night switchboard, workshop daylight, vintage telephone exchange
 * Type: storybook (Fraunces + Nunito Sans), switchboard labels (IBM Plex Sans + Mono), sketchbook (Caveat + Source Serif 4)
 * Motion: calm and weighty, springy and playful, hand-drawn
+* Storybook headline font, weighed after DJ agreed on storybook type: Fraunces, Alegreya, Young Serif, Bree Serif
 
 ## Decision Outcome
 
@@ -46,7 +47,8 @@ buttons and orange links all go soft. Fixed with four rules, shown on
 
 The storybook headline font is Alegreya, not Fraunces. Fraunces is common on AI-made sites, so three less common
 soft serifs were set in its place on [serif-options.html](../design/board/serif-options.html). A second reviewer, who
-had made none of them, scored them on storybook feel, distinctness, legibility, pairing and fit for a grandpa guide:
+had made none of them, scored each 1-5 on five criteria (storybook feel, less common, legible at heading and small
+sizes, pairs with Nunito Sans and Caveat, fits a kind and wise grandpa guide; per-criterion scores are on that page):
 Alegreya 22/25, Young Serif 20, Fraunces 18, Bree Serif 15. Alegreya reads as a wise, kind storyteller, ships full
 weights and italics for small labels, and stays clearly apart from Caveat. Body text stays Nunito Sans.
 
@@ -94,6 +96,28 @@ weights and italics for small labels, and stays clearly apart from Caveat. Body 
 
 * Good, because it matches the sketches (15/20)
 * Bad, because handwriting is hard to read at length; kept only for Patch's bubbles
+
+### Fraunces headline font
+
+* Good, because it is warm and legible, and pairs well with Nunito Sans (18/25)
+* Bad, because it is one of the most common fonts on AI-made sites, so the page looks generic (distinct 2/5)
+
+### Alegreya headline font
+
+* Good, because its calligraphic book face sounds like a wise, kind storyteller, and it has full weights and italics
+  for small labels (22/25: legible 5/5, fits the grandpa 5/5)
+* Bad, because it is a little less round than Fraunces, so the page leans "wise" more than "cuddly"
+
+### Young Serif headline font
+
+* Good, because it is the warmest and roundest of the four (storybook 5/5, 20/25)
+* Bad, because it comes in one heavy weight only, so small sizes and labels suffer (legible 3/5)
+
+### Bree Serif headline font
+
+* Good, because it is a friendly, soft slab that stays legible (legible 4/5)
+* Bad, because it tips into a children's-book voice and its round slab blurs into Nunito Sans (fits the grandpa
+  2/5, 15/25)
 
 ### Calm and weighty motion
 
