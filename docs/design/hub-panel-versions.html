@@ -1,0 +1,277 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plugboard hub: versions and review</title>
+<style>
+:root{--bg:#121212;--page:#0d0d0d;--text:#e6e6e6;--dim:#8b8b8b;--c:#7ab7ff;--ok:#4fc1a1;--warn:#e5c07b;--err:#ef6f6f;--line:#2a2a2a}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);font:15px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:1320px;margin:0 auto;padding:40px 28px 80px}
+h1{font-size:1.6rem;margin:0 0 6px}.lede{color:var(--dim);margin:0 0 8px;max-width:70ch}
+nav{display:flex;gap:14px;margin:18px 0 8px;flex-wrap:wrap}nav a{color:var(--c)}
+section{border-top:1px solid var(--line);padding:32px 0}
+section header h2{margin:0 0 4px;font-size:1.25rem}section header p{margin:0 0 18px;color:var(--dim);max-width:80ch}
+.row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}.panels{display:flex;gap:18px;flex-wrap:wrap}
+figure{margin:0}figcaption{font-size:.8rem;color:var(--dim);margin:0 0 6px;text-transform:uppercase;letter-spacing:.08em}
+pre.tui{margin:0;width:calc(54ch + 28px);background:var(--bg);border-left:1px solid #4fc1a1;padding:12px 14px;font:13px/1.45 ui-monospace,"SF Mono",Menlo,monospace;white-space:pre;overflow-x:auto}
+.c{color:var(--c)}.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.d{color:var(--dim)}.b{font-weight:700}.i{font-style:italic}
+.sel{color:var(--ok);font-weight:700}.btn{font-weight:700}.c.d{color:#5d86b5}
+.notes{flex:1;min-width:260px;max-width:420px}.notes h3{margin:0 0 8px;font-size:1rem}.notes ul{margin:0;padding-left:18px}.notes li{margin:0 0 6px}
+.effort{color:var(--dim);font-size:.9rem;margin-top:12px}
+table{border-collapse:collapse;margin-top:8px}th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-weight:500}
+</style></head><body><main>
+<h1>plugboard hub: three versions</h1>
+<p class="lede">Same functions in every version: presence, interaction, silent, night, pause and stop, channels with set-up, routing, the tab bar, recent notices. What changes is the name, the order and the words. Each version is drawn twice: today with nothing plugged in, and in use. These are terminal drawings: only text, colour, bold and the symbols the hub already uses.</p>
+<p class="lede">The credit stays in all three. Plagemes' name is visible on the Home screen.</p>
+<nav><a href="#base">Today</a><a href="#A">A · Same board, our name</a><a href="#B">B · The switchboard</a><a href="#C">C · What needs you, first</a><a href="#review">Review</a><a href="#D">D · Recommended</a><a href="#compare">Compare</a></nav>
+<section id="base"><header><h2>Today</h2><p>What /hub shows now (from your screenshot).</p></header>
+<div class="row"><div class="panels"><figure><figcaption>now, on your machine</figcaption><pre class="tui"><span class="d">▪▪</span><span class="c">▪</span> <span class="b">Claude</span> <span class="b i c">Mods</span><span class="d"> · Hub</span>                      <span class="ok">● Here</span>
+<span class="b">0: ■ Home</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="c">▪</span> <span class="b d">MODE</span> <span class="d">here · interaction auto</span>
+Presence      <span class="sel">[ Here ]</span> <span class="d">[ Away ]</span>
+Interaction   <span class="sel">[ Auto ]</span> <span class="d">[ On ] [ Off ]</span>
+Silent        <span class="sel">[ Off ]</span> <span class="d">[ On ]</span>
+Night         <span class="d">[ Off ]</span> <span class="sel">[ On ]</span> <span class="d">22:00–07:00</span>
+
+<span class="ok">● Automatic work is running</span>           <span class="btn">[ Pause ] [ Stop ]</span>
+
+<span class="c">▪</span> <span class="b d">CHANNELS</span>
+<span class="d">No channels yet: whatsapp-bridge, telegram-bridge,</span>
+<span class="d">slack-bridge or desktop-notify reach you away from</span>
+<span class="d">the terminal.</span>
+
+<span class="c">▪</span> <span class="b d">ROUTING</span> <span class="d">where each level goes</span>
+<span class="btn">[ ℹ info: terminal ]</span> <span class="btn">[ ✓ success: when away ]</span>
+<span class="btn">[ ⚠ warning: when away ]</span> <span class="btn">[ ✗ error: when away ]</span>
+<span class="btn">[ ‼ critical: always ]</span>
+
+<span class="c">▪</span> <span class="b d">MODS</span>
+<span class="d">9 Claude Mods installed · 0 enabled · 0 on the bus</span>
+
+<span class="c">▪</span> <span class="b d">RECENT</span>
+<span class="d">Nothing yet. Notifications and other mods' toasts</span>
+<span class="d">land here.</span></pre></figure></div>
+<div class="notes"><h3>What is wrong with it</h3><ul><li>Header carries Plagemes' name only</li><li>MODS counts only their store, so features you plug in never show there</li><li>Empty states are long and say little</li></ul></div></div></section>
+<section id="A"><header><h2>A · Same board, our name</h2><p>Light touch. Same layout and order; new name with the credit under it, a PLUGGED IN section in place of MODS, empty states in Patch's voice.</p></header>
+<div class="row"><div class="panels"><figure><figcaption>nothing plugged in (today)</figcaption><pre class="tui"><span class="d">○━</span><span class="c">●</span> <span class="b">plugboard</span>                              <span class="ok">● Here</span>
+<span class="d">    the Claude Mods hub, by Plagemes</span>
+<span class="b">0: ■ Home</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="c">▪</span> <span class="b d">MODE</span> <span class="d">here · interaction auto</span>
+Presence      <span class="sel">[ Here ]</span> <span class="d">[ Away ]</span>
+Interaction   <span class="sel">[ Auto ]</span> <span class="d">[ On ] [ Off ]</span>
+Silent        <span class="sel">[ Off ]</span> <span class="d">[ On ]</span>
+Night         <span class="d">[ Off ]</span> <span class="sel">[ On ]</span> <span class="d">22:00–07:00</span>
+
+<span class="ok">● Automatic work is running</span>           <span class="btn">[ Pause ] [ Stop ]</span>
+
+<span class="c">▪</span> <span class="b d">PLUGGED IN</span>
+<span class="i">"Plug it in. I'll give it a tab."</span>
+<span class="d">Nothing plugged in yet. Features: /plugin install</span>
+<span class="d">&lt;name&gt;, then /reload-plugins.</span>
+
+<span class="c">▪</span> <span class="b d">CHANNELS</span>
+<span class="d">None yet. Add desktop-notify, whatsapp-bridge,</span>
+<span class="d">telegram-bridge or slack-bridge to hear from me</span>
+<span class="d">away from the terminal.</span>
+
+<span class="c">▪</span> <span class="b d">ROUTING</span> <span class="d">where each level goes</span>
+<span class="btn">[ ℹ info: terminal ]</span> <span class="btn">[ ✓ success: when away ]</span>
+<span class="btn">[ ⚠ warning: when away ]</span> <span class="btn">[ ✗ error: when away ]</span>
+<span class="btn">[ ‼ critical: always ]</span>
+
+<span class="c">▪</span> <span class="b d">RECENT</span>
+<span class="d">Nothing yet. What features tell you lands here.</span></pre></figure><figure><figcaption>in use: onsamepage plugged in, 2 channels</figcaption><pre class="tui"><span class="d">○━</span><span class="c">●</span> <span class="b">plugboard</span>                              <span class="ok">● Here</span>
+<span class="d">    the Claude Mods hub, by Plagemes</span>
+<span class="b">0: ■ Home</span>  <span class="d">1: onsamepage</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="c">▪</span> <span class="b d">MODE</span> <span class="d">here · interaction auto</span>
+Presence      <span class="sel">[ Here ]</span> <span class="d">[ Away ]</span>
+Interaction   <span class="sel">[ Auto ]</span> <span class="d">[ On ] [ Off ]</span>
+Silent        <span class="sel">[ Off ]</span> <span class="d">[ On ]</span>
+Night         <span class="d">[ Off ]</span> <span class="sel">[ On ]</span> <span class="d">22:00–07:00</span>
+
+<span class="ok">● Automatic work is running</span>           <span class="btn">[ Pause ] [ Stop ]</span>
+
+<span class="c">▪</span> <span class="b d">PLUGGED IN</span> <span class="d">1 feature · 1 tab</span>
+<span class="ok">●</span> onsamepage  <span class="d">reply shapes · tab 1</span>       <span class="btn">[ Open ]</span>
+
+<span class="c">▪</span> <span class="b d">CHANNELS</span> <span class="d">1/2 connected</span>
+<span class="ok">●</span> desktop-notify   <span class="ok">Connected</span>
+<span class="d">◌</span> whatsapp-bridge  <span class="d">Not set up</span>          <span class="btn">[ Set up ]</span>
+
+<span class="c">▪</span> <span class="b d">ROUTING</span> <span class="d">where each level goes</span>
+<span class="btn">[ ℹ info: terminal ]</span> <span class="btn">[ ✓ success: when away ]</span>
+<span class="btn">[ ⚠ warning: when away ]</span> <span class="btn">[ ✗ error: when away ]</span>
+<span class="btn">[ ‼ critical: always ]</span>
+
+<span class="c">▪</span> <span class="b d">RECENT</span> <span class="d">3 kept</span>
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c d">onsamepage</span>  Reply shape set: short
+<span class="d">14m</span> <span class="d">ℹ</span> <span class="c d">plugboard </span>  <span class="d">Panel opened</span>
+<span class="d"> 1h</span> <span class="warn">⚠</span> <span class="c d">onsamepage</span>  Persona file missing <span class="d">→ desktop</span></pre></figure></div>
+<div class="notes"><h3>What changes</h3><ul><li>Header: our name and mark, with "the Claude Mods hub, by Plagemes" under it</li><li>PLUGGED IN lists every feature that plugged in, from any repo, with an Open button</li><li>Empty states speak in Patch's voice and say the next step</li><li>Everything else stays where it is. Smallest change</li></ul><p class="effort">Build size: small: header, one section, wording</p></div></div></section>
+<section id="B"><header><h2>B · The switchboard</h2><p>Plugboard's own picture: features are LINES on a board with free jacks, channels are lines OUT, settings fold away. Home becomes "Board".</p></header>
+<div class="row"><div class="panels"><figure><figcaption>nothing plugged in (today)</figcaption><pre class="tui"><span class="d">○━</span><span class="c">●</span> <span class="b">plugboard</span>                     <span class="ok">● Here</span> <span class="d">· Auto</span>
+<span class="b">0: ■ Board</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="ok">● Work running</span>  <span class="d">· Night 22:00–07:00</span>  <span class="btn">[ Pause ] [ Stop ]</span>
+
+<span class="c">▪</span> <span class="b d">LINES</span> <span class="d">features plugged into the board</span>
+<span class="d"> 1 ○── free jack</span>
+<span class="d"> 2 ○── free jack</span>
+<span class="d"> 3 ○── free jack</span>
+<span class="i">   "Plug it in. I'll give it a tab."</span>
+<span class="d">   /plugin install &lt;feature&gt;, then /reload-plugins</span>
+
+<span class="c">▪</span> <span class="b d">OUT</span> <span class="d">where notices reach you</span>
+<span class="d"> ○── no channel yet: desktop-notify, whatsapp-,</span>
+<span class="d">     telegram- or slack-bridge</span>
+<span class="d"> ℹ info</span> <span class="btn">[terminal]</span>  <span class="d">✓ ok</span> <span class="btn">[away]</span>  <span class="d">⚠ warn</span> <span class="btn">[away]</span>
+<span class="d"> ✗ error</span> <span class="btn">[away]</span>   <span class="d">‼ critical</span> <span class="btn">[always]</span>
+
+<span class="c">▪</span> <span class="b d">LOG</span>
+<span class="d"> Quiet so far.</span>
+
+<span class="c">▸</span> <span class="b d">SETTINGS</span> <span class="d">here · auto · silent off · night on</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="d">board: the Claude Mods hub, by Plagemes</span></pre></figure><figure><figcaption>in use: onsamepage plugged in, 2 channels</figcaption><pre class="tui"><span class="d">○━</span><span class="c">●</span> <span class="b">plugboard</span>                     <span class="ok">● Here</span> <span class="d">· Auto</span>
+<span class="b">0: ■ Board</span>  <span class="d">1: onsamepage</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="ok">● Work running</span>  <span class="d">· Night 22:00–07:00</span>  <span class="btn">[ Pause ] [ Stop ]</span>
+
+<span class="c">▪</span> <span class="b d">LINES</span> <span class="d">1 of 3 jacks in use</span>
+ 1 <span class="ok">●━━</span> <span class="b">onsamepage</span>  <span class="d">reply shapes</span>        <span class="btn">[ Open ]</span>
+<span class="d"> 2 ○── free jack</span>
+<span class="d"> 3 ○── free jack</span>
+
+<span class="c">▪</span> <span class="b d">OUT</span> <span class="d">1/2 connected</span>
+ <span class="ok">●━━</span> desktop-notify    <span class="ok">connected</span>
+ <span class="d">◌──</span> whatsapp-bridge   <span class="d">not set up</span>   <span class="btn">[ Set up ]</span>
+<span class="d"> ℹ info</span> <span class="btn">[terminal]</span>  <span class="d">✓ ok</span> <span class="btn">[away]</span>  <span class="d">⚠ warn</span> <span class="btn">[away]</span>
+<span class="d"> ✗ error</span> <span class="btn">[away]</span>   <span class="d">‼ critical</span> <span class="btn">[always]</span>
+
+<span class="c">▪</span> <span class="b d">LOG</span>
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c d">onsamepage</span>  Reply shape set: short
+<span class="d">14m</span> <span class="d">ℹ</span> <span class="c d">plugboard </span>  <span class="d">Panel opened</span>
+<span class="d"> 1h</span> <span class="warn">⚠</span> <span class="c d">onsamepage</span>  Persona file missing <span class="d">→ desktop</span>
+
+<span class="c">▸</span> <span class="b d">SETTINGS</span> <span class="d">here · auto · silent off · night on</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="d">board: the Claude Mods hub, by Plagemes</span></pre></figure></div>
+<div class="notes"><h3>What changes</h3><ul><li>Home becomes the Board: features are LINES in numbered jacks, free jacks show there is room</li><li>Channels and routing join as OUT: one place for "where do notices go"</li><li>Work and mode sit on one status line; the four mode rows fold under SETTINGS</li><li>Credit in a footer line. The biggest change: a new picture</li></ul><p class="effort">Build size: large: new Home layout, fold, jack rows</p></div></div></section>
+<section id="C"><header><h2>C · What needs you, first</h2><p>Calmest. One sentence from Patch on top, a NEEDS YOU list only when something does, then features and recent; every control grouped at the bottom.</p></header>
+<div class="row"><div class="panels"><figure><figcaption>nothing plugged in (today)</figcaption><pre class="tui"><span class="d">○━</span><span class="c">●</span> <span class="b">plugboard</span>                              <span class="ok">● Here</span>
+<span class="b">0: ■ Home</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="b">All quiet.</span> <span class="d">Nothing plugged in yet; work is running.</span>
+
+<span class="c">▪</span> <span class="b d">PLUGGED IN</span>
+<span class="i">"Plug it in. I'll give it a tab."</span>
+<span class="d">/plugin install &lt;feature&gt;, then /reload-plugins.</span>
+
+<span class="c">▪</span> <span class="b d">RECENT</span>
+<span class="d">Nothing yet. What features tell you lands here.</span>
+
+<span class="c">▪</span> <span class="b d">CONTROLS</span>
+Work         <span class="ok">● running</span>            <span class="btn">[ Pause ] [ Stop ]</span>
+Presence     <span class="sel">[ Here ]</span> <span class="d">[ Away ]</span>
+Interaction  <span class="sel">[ Auto ]</span> <span class="d">[ On ] [ Off ]</span>
+Silent       <span class="sel">[ Off ]</span> <span class="d">[ On ]</span>
+Night        <span class="d">[ Off ]</span> <span class="sel">[ On ]</span> <span class="d">22:00–07:00</span>
+Channels     <span class="d">none yet</span>              <span class="btn">[ Add ▸ ]</span>
+Routing      <span class="d">info here, the rest when away</span>  <span class="btn">[ ▸ ]</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="d">The Claude Mods hub, by Plagemes (MIT).</span></pre></figure><figure><figcaption>in use: onsamepage plugged in, 2 channels</figcaption><pre class="tui"><span class="d">○━</span><span class="c">●</span> <span class="b">plugboard</span>                              <span class="ok">● Here</span>
+<span class="b">0: ■ Home</span>  <span class="d">1: onsamepage</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="b">1 thing needs you.</span> <span class="d">1 feature plugged in.</span>
+
+<span class="c">▪</span> <span class="b d">NEEDS YOU</span>
+<span class="warn">◌</span> whatsapp-bridge is not set up       <span class="btn">[ Set up ]</span>
+
+<span class="c">▪</span> <span class="b d">PLUGGED IN</span>
+<span class="ok">●</span> onsamepage  <span class="d">tab 1 · 3 notices today</span>   <span class="btn">[ Open ]</span>
+
+<span class="c">▪</span> <span class="b d">RECENT</span> <span class="d">3 kept</span>
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c d">onsamepage</span>  Reply shape set: short
+<span class="d">14m</span> <span class="d">ℹ</span> <span class="c d">plugboard </span>  <span class="d">Panel opened</span>
+<span class="d"> 1h</span> <span class="warn">⚠</span> <span class="c d">onsamepage</span>  Persona file missing <span class="d">→ desktop</span>
+
+<span class="c">▪</span> <span class="b d">CONTROLS</span>
+Work         <span class="ok">● running</span>            <span class="btn">[ Pause ] [ Stop ]</span>
+Presence     <span class="sel">[ Here ]</span> <span class="d">[ Away ]</span>
+Interaction  <span class="sel">[ Auto ]</span> <span class="d">[ On ] [ Off ]</span>
+Silent       <span class="sel">[ Off ]</span> <span class="d">[ On ]</span>
+Night        <span class="d">[ Off ]</span> <span class="sel">[ On ]</span> <span class="d">22:00–07:00</span>
+Channels     <span class="ok">1/2 connected</span>         <span class="btn">[ ▸ ]</span>
+Routing      <span class="d">info here, the rest when away</span>  <span class="btn">[ ▸ ]</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="d">The Claude Mods hub, by Plagemes (MIT).</span></pre></figure></div>
+<div class="notes"><h3>What changes</h3><ul><li>Patch's one-line summary on top: all quiet, or how many things need you</li><li>NEEDS YOU appears only when something does (a channel to set up, paused work, an error)</li><li>Every switch lives in one CONTROLS block at the bottom; channels and routing open from there</li><li>Credit in a footer line. Medium change</li></ul><p class="effort">Build size: medium: summary line, NEEDS YOU rules, CONTROLS block</p></div></div></section>
+<section id="review"><header><h2>Review (Impeccable checklist, a separate reviewer)</h2><p>Scored on Nielsen's 10 heuristics, 0–4 each.</p></header><table>
+<thead><tr><th></th><th>A</th><th>B</th><th>C</th></tr></thead><tbody>
+<tr><td>Score</td><td>27 / 40</td><td>25 / 40</td><td>28 / 40</td></tr>
+<tr><td>Mental load</td><td>moderate: 14 buttons first</td><td>moderate: new words to learn (lines, jacks, out)</td><td>low to moderate</td></tr>
+<tr><td>Feels like plugboard</td><td>generic beyond the header</td><td>yes, but the board words get in the way</td><td>yes: Patch's calm voice, no jargon</td></tr>
+<tr><td>Breaks a must-keep</td><td>drops each channel's On/Off</td><td>drops channel On/Off; credit can scroll away</td><td>Pause/Stop drift off screen below the feed</td></tr>
+<tr><td>Verdict</td><td colspan="3">Build C, with A's credit under the name and B's work line on top, and the fixes below. Drawn as D.</td></tr>
+</tbody></table></section>
+<section id="D"><header><h2>D · Recommended: C's calm, with A's credit and B's status line</h2><p>What the reviewer recommended, drawn: the summary and the work line on top, NEEDS YOU only when something does, controls below. Channels and routing fold behind labelled buttons and unfold to today's full rows.</p></header>
+<div class="row"><div class="panels"><figure><figcaption>nothing plugged in, work paused, silent</figcaption><pre class="tui"><span class="d">○━</span><span class="c">●</span> <span class="b">plugboard</span>                <span class="d">○ Away</span> <span class="sug">· Silent 25m</span>
+<span class="d">    the Claude Mods hub, by Plagemes</span>
+<span class="b">0: ■ Home</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="b">Work is paused.</span> <span class="d">Nothing plugged in yet.</span>
+<span class="warn">⏸ Paused by you: lunch break</span>               <span class="btn">[ Resume ]</span>
+
+<span class="c">▪</span> <span class="b d">PLUGGED IN</span>
+<span class="i">"Plug it in. I'll give it a tab."</span>
+<span class="d">/plugin install &lt;feature&gt;, then /reload-plugins.</span>
+
+<span class="c">▪</span> <span class="b d">RECENT</span>
+<span class="d">Nothing yet. What features tell you lands here.</span>
+
+<span class="c">▪</span> <span class="b d">CONTROLS</span>
+You are      <span class="d">[ Here ]</span> <span class="sel">[ Away ]</span>
+Questions    <span class="sel">[ Auto ]</span> <span class="d">[ On ] [ Off ]</span> <span class="d">by phone</span>
+Silent       <span class="d">[ Off ]</span> <span class="sel">[ On · 25m ]</span>
+Night hours  <span class="d">[ Off ]</span> <span class="sel">[ On ]</span> <span class="d">22:00–07:00</span>
+<span class="btn">[ Channels ▸ ]</span> <span class="d">none yet: install desktop-notify</span>
+<span class="btn">[ Where notices go ▸ ]</span>
+  <span class="d">info: terminal · critical: always</span> <span class="d">· rest: when away</span></pre></figure><figure><figcaption>in use: channels opened</figcaption><pre class="tui"><span class="d">○━</span><span class="c">●</span> <span class="b">plugboard</span>                              <span class="ok">● Here</span>
+<span class="d">    the Claude Mods hub, by Plagemes</span>
+<span class="b">0: ■ Home</span>  <span class="d">1: onsamepage</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="b">1 thing needs you.</span> <span class="d">1 feature plugged in.</span>
+<span class="ok">● Work running</span>                    <span class="btn">[ Pause ] [ Stop ]</span>
+
+<span class="c">▪</span> <span class="b d">NEEDS YOU</span>
+<span class="warn">◌</span> whatsapp-bridge is not set up        <span class="btn">[ Set up ]</span>
+
+<span class="c">▪</span> <span class="b d">PLUGGED IN</span>
+<span class="ok">●</span> onsamepage  <span class="d">reply shapes · press 1</span>       <span class="btn">[ Open ]</span>
+
+<span class="c">▪</span> <span class="b d">RECENT</span> <span class="d">3 kept</span>
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c d">onsamepage</span>  Reply shape set: short
+<span class="d">14m</span> <span class="d">ℹ</span> <span class="c d">plugboard </span>  <span class="d">Panel opened</span>
+<span class="d"> 1h</span> <span class="warn">⚠</span> <span class="c d">onsamepage</span>  Persona file missing
+
+<span class="c">▪</span> <span class="b d">CONTROLS</span>
+You are      <span class="sel">[ Here ]</span> <span class="d">[ Away ]</span>
+Questions    <span class="sel">[ Auto ]</span> <span class="d">[ On ] [ Off ]</span> <span class="d">by phone</span>
+Silent       <span class="sel">[ Off ]</span> <span class="d">[ On ]</span>
+Night hours  <span class="d">[ Off ]</span> <span class="sel">[ On ]</span> <span class="d">22:00–07:00</span>
+<span class="btn">[ Channels ▾ ]</span> <span class="d">1/2 connected</span>
+  <span class="ok">●</span> desktop-notify   <span class="ok">Connected</span>  <span class="sel">[ On ]</span> <span class="d">[ Off ]</span>
+  <span class="warn">◌</span> whatsapp-bridge  <span class="d">Not set up</span>       <span class="btn">[ Set up ]</span>
+    <span class="d">Scan the QR code in the WhatsApp tab.</span>
+<span class="btn">[ Where notices go ▸ ]</span>
+  <span class="d">info: terminal · critical: always</span> <span class="d">· rest: when away</span></pre></figure></div>
+<div class="notes"><h3>What changes</h3><ul><li>Top, in order: name, the credit to Plagemes, tabs, one sentence, the work line with Pause and Stop (or Resume)</li><li>NEEDS YOU shows at most 3 things: a channel to set up or failing, an error not yet seen; then "+N more"</li><li>Channels and Routing open in place and show today's full rows: each channel's On/Off, Set up and hint; all 5 levels</li><li>Silent shows minutes left; presence shows Here, Idle or Away</li><li>Plain labels: "You are", "Questions … by phone", "Night hours", "Where notices go"; every problem has its fix button on the same line</li><li>Hotkey shown only when a feature's tab has one (keys 1–9)</li></ul><p class="effort">Build size: medium. Header, Home order, two folds, NEEDS YOU rules, wording. Every function kept.</p></div></div></section>
+<section id="compare"><header><h2>Compare</h2></header><table>
+<thead><tr><th></th><th>A · Same board</th><th>B · Switchboard</th><th>C · Needs you first</th></tr></thead><tbody>
+<tr><td>First thing you see</td><td>the mode switches</td><td>work status, then the features</td><td>one sentence: all quiet, or what needs you</td></tr>
+<tr><td>Features you plug in</td><td>PLUGGED IN list</td><td>LINES in numbered jacks</td><td>PLUGGED IN list</td></tr>
+<tr><td>Mode switches</td><td>top, as today</td><td>folded under SETTINGS</td><td>bottom, in CONTROLS</td></tr>
+<tr><td>Credit to Plagemes</td><td>under the name</td><td>footer line</td><td>footer line</td></tr>
+<tr><td>Build size</td><td>small: header, one section, wording</td><td>large: new Home layout, fold, jack rows</td><td>medium: summary line, NEEDS YOU rules, CONTROLS block</td></tr>
+</tbody></table></section>
+</main></body></html>

@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plugboard hub: version D, refined</title>
+<style>
+:root{--page:#0d0d0d;--bg:#161616;--text:#e8e8e8;--line:#2a2a2a}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);font:15px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:1320px;margin:0 auto;padding:40px 28px 80px}h1{font-size:1.6rem;margin:0 0 6px}h2{font-size:1.15rem;margin:0 0 12px}
+.lede{color:#a8a8a8;margin:0 0 24px;max-width:78ch}
+.panels{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:36px}figure{margin:0}
+figcaption{font-size:.8rem;color:#a8a8a8;margin:0 0 6px;text-transform:uppercase;letter-spacing:.08em}
+pre.tui{margin:0;width:calc(52ch + 30px);background:var(--bg);border-left:1px solid #555;padding:12px 15px;font:13px/1.5 ui-monospace,"SF Mono",Menlo,monospace;white-space:pre}
+.c{color:#d77757}.ok{color:#4eba65}.warn{color:#ffc107}.err{color:#ff6b80}.sug{color:#b1b9f9}.pick{color:#b1b9f9;font-weight:700}
+.mut{color:#a8a8a8}.d{color:#8a8a8a}.b{font-weight:700}.i{font-style:italic}.btn{font-weight:700;color:#e8e8e8}
+.sel{font-weight:700;background:#e8e8e8;color:#161616}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:36px}@media(max-width:900px){.grid{grid-template-columns:1fr}}
+table{border-collapse:collapse}td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+ol{margin:0;padding-left:20px}li{margin:0 0 8px}.note{color:#a8a8a8;font-size:.9rem;margin-top:14px}
+</style></head><body><main>
+<h1>plugboard hub: version D, refined</h1>
+<p class="lede">Your notes applied: different colours, each with one meaning; a clear division between sections; brighter secondary text; one place for the eye to go first; and limits so a busy day stays tidy. Drawn in three states: quiet, normal, and a busy day.</p>
+<div class="panels"><figure><figcaption>1 · quiet: nothing plugged in, settings opened</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                                 <span class="ok">● Here</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="b">All quiet.</span>  <span class="mut">Nothing plugged in yet.</span>
+<span class="ok">● Work running</span>                    <span class="btn">[ Pause ]</span> <span class="btn">[ Stop ]</span>
+
+<span class="d">──</span> <span class="b">PLUGGED IN</span> <span class="d">──────────────────────────────────────</span>
+<span class="i">"Plug it in. I'll give it a tab."</span>
+<span class="mut">/plugin install &lt;feature&gt;, then /reload-plugins</span>
+
+<span class="d">──</span> <span class="b">RECENT</span> <span class="d">──────────────────────────────────────────</span>
+<span class="mut">Nothing yet. What features tell you lands here.</span>
+
+<span class="d">──</span> <span class="b">SETTINGS</span> <span class="d">────────────────────────────</span> <span class="btn">[ Close ▴ ]</span>
+<span class="mut">You are</span>      <span class="pick">[ Here ]</span> <span class="mut">[ Away ]</span>
+<span class="mut">Questions</span>    <span class="pick">[ Auto ]</span> <span class="mut">[ On ] [ Off ]</span>        <span class="d">by phone</span>
+<span class="mut">Silent</span>       <span class="pick">[ Off ]</span> <span class="mut">[ On ]</span>
+<span class="mut">Night hours</span>  <span class="mut">[ Off ]</span> <span class="pick">[ On ]</span>              <span class="mut">22:00–07:00</span>
+<span class="mut">Channels</span>     none yet         <span class="mut">install desktop-notify</span>
+<span class="mut">Notices go</span>   info: here · critical: always
+             the rest: when away        <span class="btn">[ Change ▸ ]</span></pre></figure><figure><figcaption>2 · normal: one thing needs you</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                                 <span class="ok">● Here</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>  <span class="mut">1 onsamepage</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="b warn">1 thing needs you.</span>  <span class="mut">1 feature plugged in.</span>
+<span class="ok">● Work running</span>                    <span class="btn">[ Pause ]</span> <span class="btn">[ Stop ]</span>
+
+<span class="warn">╭─</span> <span class="b warn">NEEDS YOU</span> <span class="warn">─────────────────────────────────────╮</span>
+<span class="warn">│</span> <span class="warn">◌</span> whatsapp-bridge is not set up       <span class="btn">[ Set up ]</span> <span class="warn">│</span>
+<span class="warn">╰──────────────────────────────────────────────────╯</span>
+
+<span class="d">──</span> <span class="b">PLUGGED IN · 1</span> <span class="d">──────────────────────────────────</span>
+<span class="ok">●</span> <span class="c">onsamepage</span>  <span class="mut">reply shapes · press 1</span>        <span class="btn">[ Open ]</span>
+
+<span class="d">──</span> <span class="b">RECENT</span> <span class="d">──────────────────────────────────────────</span>
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c">onsamepage</span>  Reply shape set: short
+<span class="d">14m</span> <span class="mut">ℹ</span> <span class="c">plugboard </span>  <span class="mut">Panel opened</span>
+
+<span class="d">──</span> <span class="b">SETTINGS</span> <span class="d">─────────────────────────────</span> <span class="btn">[ Open ▾ ]</span>
+<span class="mut">Here · questions auto · silent off · night 22–07</span></pre></figure><figure><figcaption>3 · busy: paused, 5 problems, 7 features</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                    <span class="mut">○ Away</span> <span class="sug">· Silent 25m</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>  <span class="mut">1 onsamepage  2 reviewer  3 timer</span>  <span class="btn">+4 ▾</span>
+<span class="d">────────────────────────────────────────────────────</span>
+<span class="b warn">5 things need you.</span>  <span class="mut">7 features plugged in.</span>
+<span class="warn">⏸ Paused by you: lunch break</span>              <span class="btn">[ Resume ]</span>
+
+<span class="warn">╭─</span> <span class="b warn">NEEDS YOU · 5</span> <span class="warn">─────────────────────────────────╮</span>
+<span class="warn">│</span> <span class="err">✗</span> slack-bridge failed: token expired  <span class="btn">[ Set up ]</span> <span class="warn">│</span>
+<span class="warn">│</span> <span class="err">✗</span> reviewer stopped with an error        <span class="btn">[ Open ]</span> <span class="warn">│</span>
+<span class="warn">│</span> <span class="warn">◌</span> whatsapp-bridge is not set up       <span class="btn">[ Set up ]</span> <span class="warn">│</span>
+<span class="warn">│</span> <span class="mut">+2 more</span>                               <span class="btn">[ Show ▾ ]</span> <span class="warn">│</span>
+<span class="warn">╰──────────────────────────────────────────────────╯</span>
+
+<span class="d">──</span> <span class="b">PLUGGED IN · 7</span> <span class="d">──────────────────────────────────</span>
+<span class="ok">●</span> <span class="c">onsamepage</span>  <span class="mut">reply shapes · press 1</span>        <span class="btn">[ Open ]</span>
+<span class="err">●</span> <span class="c">reviewer</span>    <span class="mut">code review · press 2</span>         <span class="btn">[ Open ]</span>
+<span class="ok">●</span> <span class="c">turn-timer</span>  <span class="mut">time per reply · press 3</span>      <span class="btn">[ Open ]</span>
+<span class="mut">+4 more</span>                                   <span class="btn">[ Show ▾ ]</span>
+
+<span class="d">──</span> <span class="b">RECENT · 24 kept</span> <span class="d">────────────────────────────────</span>
+<span class="d"> 1m</span> <span class="err">✗</span> <span class="c">reviewer  </span>  Stopped: cannot read the diff
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c">onsamepage</span>  Reply shape set: short
+<span class="d"> 5m</span> <span class="warn">⚠</span> <span class="c">slack-bri…</span>  Token expires today
+
+<span class="d">──</span> <span class="b">SETTINGS</span> <span class="d">─────────────────────────────</span> <span class="btn">[ Open ▾ ]</span>
+<span class="mut">Away · questions auto · silent 25m · night 22–07</span></pre></figure></div>
+<div class="grid">
+<section><h2>Colours: one meaning each</h2><table><tr><td><span class="warn">■</span> Amber</td><td>Needs you. The only boxed section; shows only when something does.</td></tr><tr><td><span class="err">■</span> Red</td><td>Failed or stopped.</td></tr><tr><td><span class="ok">■</span> Green</td><td>Healthy: running, connected.</td></tr><tr><td><span class="pick">■</span> Blue-violet</td><td>Your current choice in a switch (not green, so "chosen" never reads as "healthy").</td></tr><tr><td><span class="c">■</span> Orange</td><td>Names: plugboard's mark and each feature.</td></tr><tr><td><span class="mut">■</span> Light grey</td><td>Second-level words, brighter than today so they read.</td></tr><tr><td><span class="d">■</span> Dark grey</td><td>Only lines, times and hints you can skip.</td></tr></table>
+<p class="note">Colours come from your Claude Code theme by meaning (amber = the theme's warning colour, and so on), so they follow your theme and its light or dark mode. Your current theme draws "orange" as light blue.</p></section>
+<section><h2>Where your eye goes, and why it stays tidy</h2><ol><li>One place to look first: the sentence under the tabs. It says "All quiet" or how many things need you.</li><li>Only NEEDS YOU gets a coloured frame, and it appears only when something needs you. Errors first, then set-ups.</li><li>Every problem has its fix button on the same line.</li><li>Each list shows at most 3 rows; the rest wait behind "+N more [ Show ▾ ]". The screen never grows into a wall.</li><li>Each section starts with a full-width line and its name, with a blank line between sections, so nothing runs together.</li><li>Settings change rarely, so they fold to one line that says their state; [ Open ▾ ] shows the switches.</li><li>Pause, Stop or Resume are always on the second line, never pushed off the screen.</li></ol></section>
+</div>
+</main></body></html>

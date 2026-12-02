@@ -1,0 +1,149 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plugboard hub: three new designs</title>
+<style>
+:root{--page:#0d0d0d;--bg:#161616;--text:#e8e8e8;--line:#2a2a2a}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);font:15px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:1500px;margin:0 auto;padding:40px 28px 80px}h1{font-size:1.6rem;margin:0 0 6px}h2{font-size:1.3rem;margin:0 0 6px}
+.lede{color:#b0b0b0;margin:0 0 10px;max-width:82ch}nav{display:flex;gap:16px;margin:14px 0 6px}nav a{color:#b1b9f9}
+section{border-top:1px solid var(--line);padding:32px 0}.idea{color:#d0d0d0;max-width:80ch;margin:0 0 14px}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}.panels{display:flex;gap:18px;flex-wrap:wrap}figure{margin:0}
+figcaption{font-size:.78rem;color:#b0b0b0;margin:0 0 6px;text-transform:uppercase;letter-spacing:.08em}
+pre.tui{margin:0;width:calc(52ch + 30px);background:var(--bg);padding:12px 15px;font:13px/1.5 ui-monospace,"SF Mono",Menlo,monospace;white-space:pre}
+.c{color:#e08a6a}.ok{color:#4eba65}.warn{color:#ffc107}.err{color:#ff6b80}.sug{color:#b1b9f9}.mut{color:#b0b0b0}.d{color:#8a8a8a}
+.b{font-weight:700}.i{font-style:italic}.btn{font-weight:700;color:#f0f0f0}.sel{font-weight:700;background:#e8e8e8;color:#161616}
+.bandwarn,.banderr,.bandok{display:inline-block;width:52ch;font-weight:700}.bandwarn{background:#ffc107;color:#1a1400}.banderr{background:#ff6b80;color:#1a0005}.bandok{background:#4eba65;color:#031a08}
+.notes{flex:1;min-width:260px;max-width:380px}.notes h3{font-size:.95rem;margin:0 0 6px}.notes ul{margin:0 0 14px;padding-left:18px}.notes li{margin:0 0 6px}.notes p{color:#b0b0b0;font-size:.9rem;margin:0}
+</style></head><body><main>
+<h1>plugboard hub: three new designs</h1>
+<p class="lede">Three whole new layouts, not tweaks. All keep your rule: nothing confusing, every problem next to its fix, colour means one thing (amber needs you, red failed, green fine, blue-violet your choice, orange names). Every function the hub has today stays reachable; where each one lives is listed beside it. The credit line to Plagemes sits under the name in all three.</p>
+<p class="lede">The safer refinement of today's list is still here: <a href="hub-panel-d.html" style="color:#b1b9f9">version D, refined</a>.</p>
+<nav><a href="#patch">1 · Patch at the desk</a><a href="#cockpit">2 · Cockpit</a><a href="#focus">3 · One card at a time</a></nav>
+<section id="patch"><h2>1 · Patch at the desk</h2><p class="idea">Plugboard's character runs the panel. Patch tells you, in one or two plain sentences, what happened and offers the fix as buttons. A coloured band on top says the overall state.</p><div class="row"><div class="panels"><figure><figcaption>normal: 1 thing needs you</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                                 <span class="ok">● Here</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>  <span class="mut">1 onsamepage</span>
+
+<span class="bandwarn"> ⚠ 1 thing needs you · work running       [ Pause ] </span>
+
+<span class="c">╭─</span> <span class="b c">Patch</span> <span class="c">─────────────────────────────────────</span> <span class="d">now</span> <span class="c">╮</span>
+<span class="c">│</span> whatsapp-bridge isn't set up, so I can't         <span class="c">│</span>
+<span class="c">│</span> reach your phone when you're away.               <span class="c">│</span>
+<span class="c">│</span>                          <span class="btn">[ Set it up ]</span> <span class="btn">[ Later ]</span> <span class="c">│</span>
+<span class="c">╰──────────────────────────────────────────────────╯</span>
+
+<span class="c">Patch</span>  <span class="mut">onsamepage set replies to short.</span>           <span class="d">2m</span>
+<span class="c">Patch</span>  <span class="mut">onsamepage is plugged in: press 1.</span>         <span class="d">1h</span>
+
+<span class="d">── </span> <span class="b">Tell Patch</span> <span class="d">─────────────────────────────────────</span>
+<span class="btn">[ I'm away ]</span> <span class="btn">[ Silent 1h ]</span> <span class="btn">[ Night ]</span> <span class="btn">[ More ▸ ]</span></pre></figure><figure><figcaption>busy: paused, 5 problems</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                    <span class="mut">○ Away</span> <span class="sug">· Silent 25m</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>  <span class="mut">1 onsamepage  2 reviewer  3 timer</span>  <span class="btn">+4 ▾</span>
+
+<span class="banderr"> ⏸ Paused · 5 things need you            [ Resume ] </span>
+
+<span class="err">╭─</span> <span class="b err">Patch</span> <span class="err">──────────────────────────────────────</span> <span class="d">1m</span> <span class="err">╮</span>
+<span class="err">│</span> slack-bridge lost its token, so Slack            <span class="err">│</span>
+<span class="err">│</span> messages stopped at 10:42.                       <span class="err">│</span>
+<span class="err">│</span>                             <span class="btn">[ Fix it ]</span> <span class="btn">[ Later ]</span> <span class="err">│</span>
+<span class="err">╰──────────────────────────────────────────────────╯</span>
+<span class="err">╭─</span> <span class="b err">Patch</span> <span class="err">──────────────────────────────────────</span> <span class="d">3m</span> <span class="err">╮</span>
+<span class="err">│</span> reviewer stopped: it could not read the          <span class="err">│</span>
+<span class="err">│</span> diff.                                            <span class="err">│</span>
+<span class="err">│</span>                      <span class="btn">[ Open reviewer ]</span> <span class="btn">[ Later ]</span> <span class="err">│</span>
+<span class="err">╰──────────────────────────────────────────────────╯</span>
+<span class="mut">3 more from Patch</span>                         <span class="btn">[ Show ▾ ]</span>
+
+<span class="c">Patch</span>  <span class="mut">onsamepage set replies to short.</span>           <span class="d">2m</span>
+
+<span class="d">── </span> <span class="b">Tell Patch</span> <span class="d">─────────────────────────────────────</span>
+<span class="btn">[ I'm back ]</span> <span class="btn">[ Silent off ]</span> <span class="btn">[ Night ]</span> <span class="btn">[ More ▸ ]</span></pre></figure></div>
+<div class="notes"><h3>Why it is clear</h3><ul><li>Reads like a message from a person, not a form</li><li>Each problem is one card with its own fix and a "Later"</li><li>Your switches become quick replies: "I'm away", "Silent 1h"</li></ul><h3>Where every switch lives</h3><p>Pause, Stop and Resume: the top band · Away, Silent, Night: Tell Patch · Questions, channels, where notices go: More ▸</p></div></div></section>
+<section id="cockpit"><h2>2 · Cockpit</h2><p class="idea">Four tiles, like gauges on a dashboard: Work, You, Features, Reach you. Each tile's frame takes the colour of its state, so a red or amber tile shows where to look before you read a word.</p><div class="row"><div class="panels"><figure><figcaption>normal: 1 thing needs you</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                                 <span class="ok">● Here</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>  <span class="mut">1 onsamepage</span>
+
+<span class="ok">╭─</span> <span class="b ok">WORK</span> <span class="ok">────────────────</span><span class="ok">╮</span>  <span class="ok">╭─</span> <span class="b ok">YOU</span> <span class="ok">─────────────────</span><span class="ok">╮</span>
+<span class="ok">│</span> <span class="ok">● Running</span>             <span class="ok">│</span>  <span class="ok">│</span> <span class="ok">● Here</span> <span class="mut">· night 22–07</span>  <span class="ok">│</span>
+<span class="ok">│</span> <span class="btn">[ Pause ]</span> <span class="btn">[ Stop ]</span>    <span class="ok">│</span>  <span class="ok">│</span> <span class="btn">[ Away ]</span> <span class="btn">[ Silent ]</span>   <span class="ok">│</span>
+<span class="ok">╰───────────────────────╯</span>  <span class="ok">╰───────────────────────╯</span>
+<span class="mut">╭─</span> <span class="b mut">FEATURES</span> <span class="mut">────────────</span><span class="mut">╮</span>  <span class="warn">╭─</span> <span class="b warn">REACH YOU</span> <span class="warn">───────────</span><span class="warn">╮</span>
+<span class="mut">│</span> <span class="b">1</span> <span class="mut">plugged in</span>          <span class="mut">│</span>  <span class="warn">│</span> <span class="b">1/2</span> <span class="mut">connected</span>         <span class="warn">│</span>
+<span class="mut">│</span> <span class="c">onsamepage</span> <span class="btn">[ 1 ]</span>      <span class="mut">│</span>  <span class="warn">│</span> <span class="warn">◌ whatsapp</span> <span class="btn">[ Set up ]</span> <span class="warn">│</span>
+<span class="mut">╰───────────────────────╯</span>  <span class="warn">╰───────────────────────╯</span>
+
+<span class="d">── </span> <span class="b">RECENT</span> <span class="d">─────────────────────────────────────────</span>
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c">onsamepage</span>  Reply shape set: short
+<span class="d">14m</span> <span class="mut">ℹ</span> <span class="c">plugboard </span>  <span class="mut">Panel opened</span>
+
+<span class="mut">Questions auto · info here · rest when away</span>    <span class="btn">[ ⚙ ]</span></pre></figure><figure><figcaption>busy: paused, 5 problems</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                    <span class="mut">○ Away</span> <span class="sug">· Silent 25m</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>  <span class="mut">1 onsamepage  2 reviewer  3 timer</span>  <span class="btn">+4 ▾</span>
+
+<span class="warn">╭─</span> <span class="b warn">WORK</span> <span class="warn">────────────────</span><span class="warn">╮</span>  <span class="sug">╭─</span> <span class="b sug">YOU</span> <span class="sug">─────────────────</span><span class="sug">╮</span>
+<span class="warn">│</span> <span class="warn">⏸ Paused: lunch</span>       <span class="warn">│</span>  <span class="sug">│</span> <span class="mut">○ Away</span> <span class="sug">· silent 25m</span>   <span class="sug">│</span>
+<span class="warn">│</span> <span class="btn">[ Resume ]</span>            <span class="warn">│</span>  <span class="sug">│</span> <span class="btn">[ Back ]</span> <span class="btn">[ Sound ]</span>    <span class="sug">│</span>
+<span class="warn">╰───────────────────────╯</span>  <span class="sug">╰───────────────────────╯</span>
+<span class="err">╭─</span> <span class="b err">FEATURES</span> <span class="err">────────────</span><span class="err">╮</span>  <span class="err">╭─</span> <span class="b err">REACH YOU</span> <span class="err">───────────</span><span class="err">╮</span>
+<span class="err">│</span> <span class="b">7</span> <span class="mut">plugged in ·</span> <span class="err">1 ✗</span>    <span class="err">│</span>  <span class="err">│</span> <span class="b">3/5</span> <span class="mut">connected ·</span> <span class="err">1 ✗</span>   <span class="err">│</span>
+<span class="err">│</span> <span class="err">reviewer</span> <span class="btn">[ Open ]</span>     <span class="err">│</span>  <span class="err">│</span> <span class="err">slack</span> <span class="btn">[ Fix ]</span> <span class="btn">+2</span>      <span class="err">│</span>
+<span class="err">╰───────────────────────╯</span>  <span class="err">╰───────────────────────╯</span>
+
+<span class="d">── </span> <span class="b">RECENT</span> <span class="d">─────────────────────────────────────────</span>
+<span class="d"> 1m</span> <span class="err">✗</span> <span class="c">reviewer  </span>  Stopped: cannot read the diff
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c">onsamepage</span>  Reply shape set: short
+<span class="d"> 5m</span> <span class="warn">⚠</span> <span class="c">slack-bri…</span>  Token expires today
+
+<span class="mut">Questions auto · info here · rest when away</span>    <span class="btn">[ ⚙ ]</span></pre></figure></div>
+<div class="notes"><h3>Why it is clear</h3><ul><li>The whole state in one glance: four tiles, four colours</li><li>Each tile holds its own buttons</li><li>The recent feed sits below, quiet</li></ul><h3>Where every switch lives</h3><p>Pause, Stop and Resume: Work tile · Away, Silent: You tile · channels and set-up: Reach you tile · questions, night hours, where notices go: ⚙</p></div></div></section>
+<section id="focus"><h2>3 · One card at a time</h2><p class="idea">The panel shows the single most important thing, large, with its fix. "Next ▸" steps through the rest. When nothing needs you, the card says "All quiet."</p><div class="row"><div class="panels"><figure><figcaption>quiet: nothing needs you</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                                 <span class="ok">● Here</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>
+
+<span class="ok">╭─</span><span class="ok">─────────────────────────────────────────────────</span><span class="ok">╮</span>
+<span class="ok">│</span>                                                  <span class="ok">│</span>
+<span class="ok">│</span> <span class="b ok">All quiet.</span>                                       <span class="ok">│</span>
+<span class="ok">│</span> <span class="mut">Nothing needs you. Work is running.</span>              <span class="ok">│</span>
+<span class="ok">│</span> <span class="i">"Plug it in. I'll give it a tab."</span>                <span class="ok">│</span>
+<span class="ok">│</span>                                                  <span class="ok">│</span>
+<span class="ok">╰──────────────────────────────────────────────────╯</span>
+
+<span class="btn">[ Pause ]</span> <span class="btn">[ Away ]</span> <span class="btn">[ Silent ]</span> <span class="btn">[ Night ]</span> <span class="btn">[ ⚙ ]</span></pre></figure><figure><figcaption>normal: 1 thing needs you</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                                 <span class="ok">● Here</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>  <span class="mut">1 onsamepage</span>
+
+<span class="b warn">⚠ Needs you</span>                                   <span class="mut">1 of 1</span>
+<span class="warn">╭─</span><span class="warn">─────────────────────────────────────────────────</span><span class="warn">╮</span>
+<span class="warn">│</span>                                                  <span class="warn">│</span>
+<span class="warn">│</span> <span class="b">whatsapp-bridge is not set up</span>                    <span class="warn">│</span>
+<span class="warn">│</span> <span class="mut">Without it, nothing reaches your phone</span>           <span class="warn">│</span>
+<span class="warn">│</span> <span class="mut">when you're away.</span>                                <span class="warn">│</span>
+<span class="warn">│</span>                                                  <span class="warn">│</span>
+<span class="warn">│</span> <span class="btn">[ Set it up ]</span>   <span class="btn">[ Not now ]</span>                      <span class="warn">│</span>
+<span class="warn">│</span>                                                  <span class="warn">│</span>
+<span class="warn">╰──────────────────────────────────────────────────╯</span>
+
+<span class="ok">● Running</span> <span class="mut">· Here · 1 feature · 1/2 channels</span>
+<span class="btn">[ Pause ]</span> <span class="btn">[ Away ]</span> <span class="btn">[ Silent ]</span> <span class="btn">[ Night ]</span> <span class="btn">[ ⚙ ]</span>
+
+<span class="d">── </span> <span class="b">EARLIER</span> <span class="d">────────────────────────────────────────</span>
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c">onsamepage</span>  Reply shape set: short</pre></figure><figure><figcaption>busy: paused, 5 problems</figcaption><pre class="tui"><span class="c">○━●</span> <span class="b">plugboard</span>                    <span class="mut">○ Away</span> <span class="sug">· Silent 25m</span>
+<span class="mut">    the Claude Mods hub, by Plagemes</span>
+<span class="sel">[0 Home]</span>  <span class="mut">1 onsamepage  2 reviewer  3 timer</span>  <span class="btn">+4 ▾</span>
+
+<span class="b err">✗ Needs you</span>                       <span class="mut">1 of 5</span>  <span class="btn">[ Next ▸ ]</span>
+<span class="err">╭─</span><span class="err">─────────────────────────────────────────────────</span><span class="err">╮</span>
+<span class="err">│</span>                                                  <span class="err">│</span>
+<span class="err">│</span> <span class="b">slack-bridge lost its token</span>                      <span class="err">│</span>
+<span class="err">│</span> <span class="mut">Slack messages stopped at 10:42.</span>                 <span class="err">│</span>
+<span class="err">│</span>                                                  <span class="err">│</span>
+<span class="err">│</span> <span class="btn">[ Fix it ]</span>   <span class="btn">[ Not now ]</span>                         <span class="err">│</span>
+<span class="err">│</span>                                                  <span class="err">│</span>
+<span class="err">╰──────────────────────────────────────────────────╯</span>
+
+<span class="warn">⏸ Paused: lunch</span> <span class="mut">· Away · 7 features · 3/5</span>
+<span class="btn">[ Resume ]</span> <span class="btn">[ Back ]</span> <span class="btn">[ Silent off ]</span> <span class="btn">[ ⚙ ]</span>
+
+<span class="d">── </span> <span class="b">EARLIER</span> <span class="d">────────────────────────────────────────</span>
+<span class="d"> 1m</span> <span class="err">✗</span> <span class="c">reviewer  </span>  Stopped: cannot read the diff
+<span class="d"> 2m</span> <span class="ok">✓</span> <span class="c">onsamepage</span>  Reply shape set: short</pre></figure></div>
+<div class="notes"><h3>Why it is clear</h3><ul><li>Zero clutter: one thing to read, one decision to make</li><li>Ordered for you: errors first, then set-ups</li><li>A short status line and the main switches stay under the card</li></ul><h3>Where every switch lives</h3><p>Pause, Resume, Away, Silent, Night: the button row · questions, channels, where notices go: ⚙ · the rest of the problems: Next ▸</p></div></div></section>
+</main></body></html>
