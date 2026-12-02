@@ -27,14 +27,16 @@
   input[type=text] { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 10px; padding: 12px 14px; font: 16px var(--sans); }
   input[type=text]:focus { outline: 2px solid var(--chosen); outline-offset: 2px; }
   button { font: 600 15px var(--sans); border-radius: 10px; border: 1px solid var(--edge); background: var(--board); color: var(--text); padding: 10px 14px; cursor: pointer; }
-  button.primary { background: var(--lit); border-color: var(--lit); color: #1a0f0a; }
+  button.primary, a.button.primary { background: var(--lit); border-color: var(--lit); color: #1a0f0a; }
+  a.button { display: inline-block; font: 600 15px var(--sans); border-radius: 10px; border: 1px solid var(--edge); padding: 10px 14px; text-decoration: none; }
+  a.button:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; }
   button:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .chip { font: 500 13px var(--sans); padding: 6px 10px; border-radius: 999px; background: transparent; color: var(--muted); }
 
   /* The board: jacks in rows, cables drawn over it */
   .stage { position: relative; margin-top: 18px; }
-  .board { background: var(--board); border: 1px solid var(--edge); border-radius: 16px; padding: 26px 22px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 14px; }
+  .board { list-style: none; margin: 0; background: var(--board); border: 1px solid var(--edge); border-radius: 16px; padding: 26px 22px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 14px; }
   .jack { display: flex; flex-direction: column; align-items: center; gap: 10px; background: none; border: 0; padding: 6px; color: var(--muted); font: 500 14px var(--sans); }
   .hole { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #0b0a09 45%, #3a352e 47%, #2b2723 70%); border: 2px solid #4b453c; transition: box-shadow .25s, border-color .25s; }
   .jack.feature .hole { border-color: #6b5a4a; }
@@ -91,7 +93,7 @@
   </section>
 
   <div class="stage" id="stage">
-    <div class="board" id="board" role="list"></div>
+    <ul class="board" id="board" aria-label="Features on the board"></ul>
     <svg class="cables" id="cables" aria-hidden="true"></svg>
   </div>
 
@@ -110,8 +112,8 @@
   // The jacks: one per feature, then free ones that wait for features not built yet.
   const jacks = [...data.features.map(f => ({ kind: 'feature', f })), ...Array.from({ length: EMPTY }, (_, i) => ({ kind: 'empty', i }))]
   board.innerHTML = jacks.map((j, i) => j.kind === 'feature'
-    ? `<button class="jack feature" role="listitem" data-i="${i}" title="${esc(j.f.line)}"><span class="hole"></span><span class="name">${esc(j.f.name)}</span></button>`
-    : `<div class="jack empty" role="listitem" data-i="${i}"><span class="hole"></span><span class="name">free jack</span></div>`).join('')
+    ? `<li><button class="jack feature" data-i="${i}" title="${esc(j.f.line)}"><span class="hole" aria-hidden="true"></span><span class="name">${esc(j.f.name)}</span></button></li>`
+    : `<li><div class="jack empty" data-i="${i}"><span class="hole" aria-hidden="true"></span><span class="name">free jack</span></div></li>`).join('')
   board.querySelectorAll('.jack.feature').forEach(el => el.addEventListener('click', () => plug(jacks[+el.dataset.i].f, '', el)))
 
   // Matching: the needs words a feature lists, against what the person typed.
@@ -163,7 +165,7 @@
     const url = `https://github.com/${data.repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}&labels=feature-request`
     card.className = 'card on missing'
     card.innerHTML = `<h2>Not built yet</h2><p class="line">"${esc(text)}"</p>
-      <div class="row"><div class="box"><h3>Request it</h3><p>Opens a ready-filled request on GitHub. Add one line on why you need it.</p><a href="${url}" target="_blank" rel="noopener"><button class="primary" type="button">Request this feature</button></a></div></div>`
+      <div class="row"><div class="box"><h3>Request it</h3><p>Opens a ready-filled request on GitHub. Add one line on why you need it.</p><a class="button primary" href="${url}" target="_blank" rel="noopener">Request this feature</a></div></div>`
   }
 
   function wireCopy() {
