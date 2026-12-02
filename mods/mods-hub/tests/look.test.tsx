@@ -378,8 +378,8 @@ describe('what needs you', () => {
   const base = { isChannelOn: () => true, tabs: [], later: [], now: NOON }
 
   test('errors of the last hour first, newest first; then failed channels, then channels to set up', () => {
-    const items = needsYou({ ...base, channels: [channel('mail', 'unconfigured'), channel('tg', 'error', 'Token refused'), channel('desk', 'connected')], inbox: [error('old', 61), error('a', 30), error('b', 5)] })
-    expect(items.map(item => item.key)).toEqual(['n:b', 'n:a', 'c:tg', 'c:mail'])
+    const items = needsYou({ ...base, channels: [channel('mail', 'unconfigured'), channel('tg', 'error', 'Token refused'), channel('desk', 'connected')], inbox: [error('old', 61), error('a', 30), error('b', 5)] }).shown
+    expect(items.map(item => item.key)).toEqual(['n:b', 'n:a', 'c:tg:error', 'c:mail:unconfigured'])
     expect(items[2]).toMatchObject({ level: 'error', text: "tg has a problem.", detail: 'Token refused', fix: { label: 'Set it up', channelId: 'tg' } })
     expect(items[3]).toMatchObject({ level: 'warning', text: "mail isn't set up.", detail: "So I can't reach you there when you're away." })
     // An error with no tab of its source's has nothing to fix here: only Got it.
@@ -388,9 +388,11 @@ describe('what needs you', () => {
 
   test('a source with a tab gets Open; a switched-off channel and the cards put aside drop out', () => {
     const tabs = [{ id: 'ci', title: 'CI', owner: 'ci-watch', order: 1 }]
-    const items = needsYou({ ...base, tabs, isChannelOn: id => id !== 'mail', later: ['c:tg'], channels: [channel('mail', 'unconfigured'), channel('tg', 'error')], inbox: [error('a', 1)] })
-    expect(items.map(item => item.key)).toEqual(['n:a'])
-    expect(items[0]?.fix).toEqual({ label: 'Open', tabId: 'ci' })
+    const { shown, aside } = needsYou({ ...base, tabs, isChannelOn: id => id !== 'mail', later: ['c:tg:error', 'n:gone'], channels: [channel('mail', 'unconfigured'), channel('tg', 'error')], inbox: [error('a', 1)] })
+    expect(shown.map(item => item.key)).toEqual(['n:a'])
+    expect(shown[0]?.fix).toEqual({ label: 'Open', tabId: 'ci' })
+    // Put aside: counted only while the card still exists (n:gone is not).
+    expect(aside.map(item => item.key)).toEqual(['c:tg:error'])
   })
 
   test('the problems line: all quiet, how many need you, and how many wait for later', () => {
@@ -417,20 +419,20 @@ test('Home on the terminal: problems line, work line, two cards then more, Later
   expect(await ui.find({ key: 'control-pause' })).toBeDefined()
   expect(await ui.find({ key: 'control-stop' })).toBeDefined()
   // Two cards, errors first, each framed in its level's colour; the third waits behind Show.
-  expect((await ui.find({ key: 'card-c:tg' }))?.props).toMatchObject({ borderStyle: 'round', borderColor: 'error' })
+  expect((await ui.find({ key: 'card-c:tg:error' }))?.props).toMatchObject({ borderStyle: 'round', borderColor: 'error' })
   expect(await ui.find({ type: 'Text', text: 'The bot token was refused.' })).toBeDefined()
-  expect(await ui.find({ key: 'card-c:phone' })).toBeUndefined()
+  expect(await ui.find({ key: 'card-c:phone:unconfigured' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: '+1 more' })).toBeDefined()
   await ui.press({ key: 'cards-all' })
-  expect(await ui.find({ key: 'card-c:phone' })).toBeDefined()
-  expect((await ui.find({ key: 'fix-c:phone' }))?.props).toMatchObject({ label: 'Set it up', variant: 'primary' })
+  expect(await ui.find({ key: 'card-c:phone:unconfigured' })).toBeDefined()
+  expect((await ui.find({ key: 'fix-c:phone:unconfigured' }))?.props).toMatchObject({ label: 'Set it up', variant: 'primary' })
 
   // Later: the card leaves, the line counts it; Show all brings it back.
-  await ui.press({ key: 'later-c:tg' })
-  expect(await ui.find({ key: 'card-c:tg' })).toBeUndefined()
+  await ui.press({ key: 'later-c:tg:error' })
+  expect(await ui.find({ key: 'card-c:tg:error' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: '⚠ 2 things need you. · 1 for later' })).toBeDefined()
   await ui.press({ key: 'later-show' })
-  expect(await ui.find({ key: 'card-c:tg' })).toBeDefined()
+  expect(await ui.find({ key: 'card-c:tg:error' })).toBeDefined()
 
   // Quick settings stay one press each, Off before On.
   expect(await ui.find({ type: 'Text', text: 'QUICK SETTINGS' })).toBeDefined()
@@ -438,7 +440,7 @@ test('Home on the terminal: problems line, work line, two cards then more, Later
 
   // Set it up for a channel whose owner has no tab: More opens with its hint unfolded.
   expect(await ui.find({ type: 'Text', text: 'CHANNELS' })).toBeUndefined()
-  await ui.press({ key: 'fix-c:phone' })
+  await ui.press({ key: 'fix-c:phone:unconfigured' })
   expect(await ui.find({ type: 'Text', text: 'CHANNELS' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'Its options: /plugin, then probe.' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'WHERE NOTICES GO' })).toBeDefined()
@@ -547,4 +549,11 @@ test('a plugged-in feature\'s settings fold under its name and change in one pre
   expect((await ui.find({ key: 'cfg-probe.marks-off' }))?.props).toMatchObject({ variant: 'primary' })
   expect(JSON.stringify(await ui.find({ key: 'cfg-probe.depth-row' }))).toContain('"children":["4"]')
   await ui.unmount()
+})
+
+test('a channel put aside while not set up comes back when it fails', () => {
+  const ch = (status: ModsChannel['status']) => [{ id: 'wa', title: 'WhatsApp', owner: 'wa-bridge', audience: 'me', delivery: 'push', status } as ModsChannel]
+  const base = { isChannelOn: () => true, tabs: [], inbox: [], later: ['c:wa:unconfigured'], now: NOON }
+  expect(needsYou({ ...base, channels: ch('unconfigured') }).shown).toEqual([])
+  expect(needsYou({ ...base, channels: ch('error') }).shown.map(item => item.text)).toEqual(['WhatsApp has a problem.'])
 })

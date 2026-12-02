@@ -16,7 +16,7 @@ export type FeatureSettings = { plugin: string; settings: FeatureSetting[] }
 const NOT_A_FEATURE: ReadonlySet<string> = new Set(['engine', 'mods-hub'])
 
 /** A text setting whose value must never show on screen. */
-const SECRET = /token|secret|password|passwd|api[-_ ]?key|credential/i
+const SECRET = /token|secret|pass(word|wd|phrase)?|api[-_ ]?key|auth|credential|webhook|private|pin\b/i
 
 /** Choices drawn as one button each; more than this step through one button instead. */
 export const MAX_CHOICE_BUTTONS = 3

@@ -58,8 +58,9 @@ What Home draws, top to bottom:
    folded ("onsamepage · 3 settings [ Show ▾ ]"), the one for the current tab or last changed unfolded; after 4,
    "+N more features ▾". Rows come from each plugin's own `userConfig` through `$.config.list` and change through
    `$.config.set`, read off the drawing path and cached; the author adds nothing. Booleans as [ Off ] [ On ], up to 3
-   choices as buttons, more as one button that steps, numbers as [ − ] n [ + ] (dim at the limits), text as its value
-   with "change it in /config", secrets as "••• set", locked rows dim with "set by your admin" and no buttons. Each
+   choices as buttons, more as one button that steps, numbers as [ − ] n [ + ] (the engine gives no limits, so they never dim; a refusal shows as a toast), text as its
+   value with "change it in /config", secrets as "••• set" (known by name: token, secret, password, key, auth,
+   webhook…; the engine marks no row sensitive), locked rows dim with "set by your admin" and no buttons. Each
    row's description, dim, under it.
 7. Recent: today's feed in full (time, level, source, text, where it went).
 8. [ More ▸ ]: channels exactly as `drawChannel` draws them today, and routing of the 5 levels.

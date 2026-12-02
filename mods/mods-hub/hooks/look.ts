@@ -193,7 +193,8 @@ export const NEEDS_YOU_WINDOW_MS = 60 * 60_000
 
 /**
  * What needs the person, errors first (newest first), then channels to set up: an error or critical notice of the
- * last hour, a switched-on channel that failed, a switched-on channel not set up. `later` holds the keys put aside.
+ * last hour, a switched-on channel that failed, a switched-on channel not set up. `later` holds the keys put aside:
+ * those come back in `aside`, so the problems line counts only cards that still exist.
  */
 export function needsYou(input: {
   channels: readonly ModsChannel[]
@@ -202,7 +203,7 @@ export function needsYou(input: {
   tabs: readonly ModsTab[]
   later: readonly string[]
   now: number
-}): NeedsYou[] {
+}): { shown: NeedsYou[]; aside: NeedsYou[] } {
   const tabOf = (owner: string): string | undefined => input.tabs.find(tab => tab.owner === owner)?.id
   const errors: NeedsYou[] = input.inbox
     .filter(notice => (notice.level === 'error' || notice.level === 'critical') && input.now - notice.at <= NEEDS_YOU_WINDOW_MS)
@@ -221,7 +222,8 @@ export function needsYou(input: {
     .filter(channel => needsSetup(channel.status) && input.isChannelOn(channel.id))
     .sort((a, b) => (a.status === 'error' ? 0 : 1) - (b.status === 'error' ? 0 : 1))
     .map(channel => ({
-      key: `c:${channel.id}`,
+      // The status is in the key: a channel put aside while not set up comes back when it fails.
+      key: `c:${channel.id}:${channel.status}`,
       level: channel.status === 'error' ? ('error' as const) : ('warning' as const),
       text: channel.status === 'error' ? `${channel.title} has a problem.` : `${channel.title} isn't set up.`,
       detail:
@@ -232,7 +234,8 @@ export function needsYou(input: {
             : "So I can't reach you there when you're away.",
       fix: { label: 'Set it up', channelId: channel.id, ...(tabOf(channel.owner) === undefined ? {} : { tabId: tabOf(channel.owner) }) },
     }))
-  return [...errors, ...channels].filter(item => !input.later.includes(item.key))
+  const all = [...errors, ...channels]
+  return { shown: all.filter(item => !input.later.includes(item.key)), aside: all.filter(item => input.later.includes(item.key)) }
 }
 
 /** The line under the tabs: "All quiet." or how many things need the person, with how many were put aside. */

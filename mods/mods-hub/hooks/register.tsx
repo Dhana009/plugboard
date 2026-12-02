@@ -638,6 +638,8 @@ async function tick($: EngineInterface, rt: Runtime): Promise<void> {
       await refreshMode($, rt, 'timer')
     }
     if (now - rt.lastHeartbeatAt >= HEARTBEAT_MS) await heartbeat($, rt)
+    // A feature enabled mid-session, or a setting changed where no hook hears it, shows within a tick.
+    await refreshSettings($)
   } finally {
     rt.isTicking = false
   }
@@ -1008,9 +1010,15 @@ async function refreshSettings($: EngineInterface): Promise<void> {
   }
 }
 
-/** One press on a feature's setting: Claude Code writes it as if from /config; a refusal says why. */
-async function setFeature($: EngineInterface, setting: FeatureSetting, value: boolean | string | number): Promise<void> {
+/**
+ * One press on a feature's setting: the value is worked out from the row as it is now (it may have changed in /config
+ * since the panel drew), then Claude Code writes it as if from /config; a refusal says why.
+ */
+async function setFeature($: EngineInterface, setting: FeatureSetting, change: (current: FeatureSetting) => boolean | string | number): Promise<void> {
   try {
+    const current = toFeatureSettings(await $.config.list()).find(one => one.key === setting.key) ?? setting
+    const value = change(current)
+    if (typeof value === 'number' && !Number.isFinite(value)) return
     const done = await $.config.set({ key: setting.key, value })
     if (done.deny !== undefined) $.ui.toast(`${setting.label} did not change: ${done.deny}`)
   } catch (error) {
@@ -1443,7 +1451,7 @@ function drawSetting($: EngineInterface, e: RenderInput<'Pane'>, look: Look, set
         { value: 'on', label: 'On' },
       ],
       current: setting.value === true ? 'on' : 'off',
-      onPick: value => setFeature($, setting, value === 'on'),
+      onPick: value => setFeature($, setting, () => value === 'on'),
     })
   } else if (setting.kind === 'choice' && setting.options.length <= MAX_CHOICE_BUTTONS) {
     row = segmented($, e, look, {
@@ -1451,21 +1459,21 @@ function drawSetting($: EngineInterface, e: RenderInput<'Pane'>, look: Look, set
       label: setting.label,
       values: setting.options.map(option => ({ value: option, label: option })),
       current: String(setting.value),
-      onPick: value => setFeature($, setting, value),
+      onPick: value => setFeature($, setting, () => value),
     })
   } else if (setting.kind === 'choice') {
     row = valueRow(
       <Box flexShrink={0}>
-        <Button key={`${key}-next`} label={`${String(setting.value)} ▸`} variant="primary" onPress={() => void setFeature($, setting, nextChoice(setting))} />
+        <Button key={`${key}-next`} label={`${fit(String(setting.value), look.columns - LABEL_COLUMNS - 8)} ▸`} variant="primary" onPress={() => void setFeature($, setting, current => nextChoice(current))} />
       </Box>,
     )
-  } else if (setting.kind === 'number') {
+  } else if (setting.kind === 'number' && Number.isFinite(Number(setting.value))) {
     const value = Number(setting.value)
     row = valueRow(
       <Box flexDirection="row" columnGap={1} flexShrink={0} alignItems="center">
-        <Button key={`${key}-down`} label="−" onPress={() => void setFeature($, setting, value - 1)} />
+        <Button key={`${key}-down`} label="−" onPress={() => void setFeature($, setting, current => Number(current.value) - 1)} />
         <Text bold>{String(value)}</Text>
-        <Button key={`${key}-up`} label="+" onPress={() => void setFeature($, setting, value + 1)} />
+        <Button key={`${key}-up`} label="+" onPress={() => void setFeature($, setting, current => Number(current.value) + 1)} />
       </Box>,
     )
   } else {
@@ -1533,7 +1541,8 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
   const work = controlLine(control)
   const width = look.columns
   const later = view.later ?? []
-  const items = needsYou({ channels, isChannelOn: id => prefs.channels[id]?.isEnabled !== false, inbox, tabs, later, now })
+  const needs = needsYou({ channels, isChannelOn: id => prefs.channels[id]?.isEnabled !== false, inbox, tabs, later, now })
+  const items = needs.shown
   const shown = view.isAllCards === true ? items : items.slice(0, CARDS_SHOWN)
   const isMoreOpen = view.isHomeMoreOpen === true
   // The feed fills what is left of the pane; never fewer than three rows.
@@ -1559,8 +1568,8 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
         aside: 'by phone',
         values: [
           { value: 'auto', label: 'Auto' },
-          { value: 'on', label: 'On' },
           { value: 'off', label: 'Off' },
+          { value: 'on', label: 'On' },
         ],
         current: prefs.interaction,
         onPick: value => setFromPanel($, rt, current => ({ ...current, interaction: value })),
@@ -1619,7 +1628,16 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
   // The control strip: one line, the same height whether the work runs or is held.
   const controlStrip = (
     <Box key="control" flexDirection="row" columnGap={1} alignItems="center">
-      {look.line(work.isHalted ? work.text : `● ${work.text}`, width - (work.isHalted ? 12 : 20), { color: work.tone })}
+      {work.isHalted ? (
+        // Held work says who, why and for which sessions in full: two lines at most.
+        <Box flexGrow={1} flexShrink={1} minWidth={0}>
+          <Text color={work.tone} wrap="wrap">
+            {fit(work.text, 2 * (width - 12))}
+          </Text>
+        </Box>
+      ) : (
+        look.line(`● ${work.text}`, width - 20, { color: work.tone })
+      )}
       {work.isHalted && control !== null ? (
         <Box flexShrink={0}>
           <Button key="resume" label="Resume" variant="primary" onPress={() => void resumeFromPanel($, rt, control.scope)} />
@@ -1705,11 +1723,11 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
     </Box>
   )
 
-  const problems = problemsLine(items.length, later.length)
+  const problems = problemsLine(items.length, needs.aside.length)
   const problemsRow = (
     <Box key="problems" flexDirection="row" columnGap={1} alignItems="center" minWidth={0}>
-      {look.line(problems.text, width - (later.length > 0 ? 12 : 0), { color: problems.tone, bold: true })}
-      {later.length > 0 ? (
+      {look.line(problems.text, width - (needs.aside.length > 0 ? 12 : 0), { color: problems.tone, bold: true })}
+      {needs.aside.length > 0 ? (
         <Box flexShrink={0}>
           <Button key="later-show" label="Show all" dimColor onPress={() => void showLater($)} />
         </Box>
@@ -1895,8 +1913,8 @@ async function cycleRoute($: EngineInterface, rt: Runtime, level: ModsLevel): Pr
 
 /** A tab press: show that tab, and fold the More row and any open channel help away. */
 async function showTabFromPanel($: EngineInterface, id: string): Promise<void> {
-  // The folds close; the cards put aside stay aside.
-  await update($, viewAtom, view => ({ ...CLOSED_VIEW, later: view.later ?? [] }))
+  // The folds close; the cards put aside stay aside, and the feature whose settings were open stays open.
+  await update($, viewAtom, view => ({ ...CLOSED_VIEW, later: view.later ?? [], openFeature: view.openFeature ?? null }))
   await $.state.set({ plugin: 'mods-hub', key: 'tab' }, id)
 }
 
@@ -2183,6 +2201,12 @@ export const register: Register = (on, options) => {
     return next(e)
   })
   on('command.run', { command: 'hub' }, async ($, e) => ({ text: await runHub($, rt, e.args) }))
+  // A setting changed in /config or by a feature itself: the quick-settings rows follow (the hub's own sets skip this).
+  on('config.set', async ($, e, next) => {
+    const done = await next(e)
+    void refreshSettings($)
+    return done
+  })
 
   on('tool.call', async ($, e, next) => {
     rt.turnTools += 1
