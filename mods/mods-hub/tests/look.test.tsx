@@ -5,6 +5,7 @@ import type { On, RenderPropsOf } from 'claude-code'
 import { categoryOf, glyphOf } from '../hooks/icons'
 import { ago, badge, controlLine, feedRow, fit, headerCounts, modePill, needsYou, problemsLine, statusReport, statusText, tabLayout } from '../hooks/look'
 import { DEFAULT_PREFS, deriveMode } from '../hooks/router'
+import { nextChoice, settingsOfPluggedIn, shownValue, toFeatureSettings } from '../hooks/settings'
 import type { ModsChannel, ModsControl, ModsInstalled, ModsNotice } from '../types'
 
 const NOON = new Date(2026, 9, 7, 12, 0, 0).getTime()
@@ -443,5 +444,107 @@ test('Home on the terminal: problems line, work line, two cards then more, Later
   expect(await ui.find({ type: 'Text', text: 'WHERE NOTICES GO' })).toBeDefined()
   await ui.press({ key: 'home-more' })
   expect(await ui.find({ type: 'Text', text: 'CHANNELS' })).toBeUndefined()
+  await ui.unmount()
+})
+
+// ── Quick settings for every plugged-in feature (docs/decisions/0003) ──────────────────────────────
+
+const ROWS = [
+  { key: 'theme', label: 'Theme', kind: 'choice', value: 'dark', options: ['dark', 'light'], provider: { plugin: 'engine', tier: 'core' }, isLocked: false },
+  { key: 'mods-hub.idleMinutes', label: 'Idle after (minutes)', kind: 'number', value: 10, provider: { plugin: 'mods-hub', tier: 'local' }, isLocked: false },
+  { key: 'probe.marks', label: 'Marks', description: 'A mark on each reply.', kind: 'boolean', value: true, provider: { plugin: 'probe', tier: 'local' }, isLocked: false },
+  { key: 'probe.shape', label: 'Reply shape', kind: 'choice', value: 'Short', options: ['Short', 'Normal', 'Long'], provider: { plugin: 'probe', tier: 'local' }, isLocked: false },
+  { key: 'probe.style', label: 'Style', kind: 'choice', value: 'a', options: ['a', 'b', 'c', 'd'], provider: { plugin: 'probe', tier: 'local' }, isLocked: false },
+  { key: 'probe.depth', label: 'Depth', kind: 'number', value: 3, provider: { plugin: 'probe', tier: 'local' }, isLocked: false },
+  { key: 'probe.apiKey', label: 'API key', kind: 'text', value: 'sk-123', provider: { plugin: 'probe', tier: 'local' }, isLocked: false },
+  { key: 'probe.team', label: 'Team', kind: 'text', value: 'acme', provider: { plugin: 'probe', tier: 'managed' }, isLocked: true },
+  { key: 'other@inline.flag', label: 'Flag', kind: 'boolean', value: false, provider: { plugin: 'other@inline', tier: 'local' }, isLocked: false },
+] as const
+
+describe('features\' quick settings', () => {
+  const settings = toFeatureSettings(ROWS as never)
+
+  test('only the plugins\' own rows, never Claude Code\'s or the hub\'s; names lose their @suffix', () => {
+    expect(settings.map(setting => setting.key)).toEqual(['probe.marks', 'probe.shape', 'probe.style', 'probe.depth', 'probe.apiKey', 'probe.team', 'other@inline.flag'])
+    expect(settings.at(-1)?.plugin).toBe('other')
+  })
+
+  test('grouped by feature, only the ones plugged in (hello or a tab)', () => {
+    expect(settingsOfPluggedIn(settings, new Set(['probe'])).map(group => [group.plugin, group.settings.length])).toEqual([['probe', 6]])
+    expect(settingsOfPluggedIn(settings, new Set(['other@inline', 'probe'])).map(group => group.plugin)).toEqual(['other', 'probe'])
+    expect(settingsOfPluggedIn(settings, new Set())).toEqual([])
+  })
+
+  test('a secret never shows; many choices step round', () => {
+    const byKey = (key: string) => settings.find(setting => setting.key === key)!
+    expect(shownValue(byKey('probe.apiKey'))).toBe('••• set')
+    expect(shownValue({ ...byKey('probe.apiKey'), value: '' })).toBe('not set')
+    expect(shownValue(byKey('probe.team'))).toBe('acme')
+    expect(nextChoice(byKey('probe.style'))).toBe('b')
+    expect(nextChoice({ ...byKey('probe.style'), value: 'd' })).toBe('a')
+  })
+})
+
+test('a plugged-in feature\'s settings fold under its name and change in one press', { plugins: [probe] }, async ($, on) => {
+  const w = world(on)
+  const sets: { key: string; value: unknown }[] = []
+  let rows = ROWS.map(row => ({ ...row })) as Record<string, unknown>[]
+  let lists = 0
+  const written: string[] = []
+  const installedWrites: string[] = []
+  on('state.set', ($, e, next) => {
+    if (e.plugin === 'mods-hub') written.push(e.key)
+    if (e.plugin === 'mods-hub' && e.key === 'installed') installedWrites.push(JSON.stringify(e.value))
+    return next(e)
+  })
+  on('config.list', () => {
+    lists += 1
+    return { value: rows } as never
+  })
+  on('config.set', ($$, e) => {
+    sets.push({ key: e.key, value: e.value })
+    rows = rows.map(row => (row.key === e.key ? { ...row, value: e.value } : row))
+    return { value: e.value } as never
+  })
+  await start($)
+  await w.clock.settle()
+  // Plugged in by owning a tab (saying hello counts too).
+  await mods($, 'registerTab', { id: 'probe-tab', title: 'Probe' })
+  await w.clock.settle()
+  const ui = await $.ui.mount({ plugin: 'mods-hub', surface: 'terminal', component: 'Pane', requestId: 'claude-mods', props: pane(56, 80) })
+
+  // Folded: the feature's name, how many settings, Show.
+  expect(lists).toBeGreaterThan(0)
+  expect(await ui.find({ type: 'Text', text: 'probe' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '· 6 settings' })).toBeDefined()
+  expect(await ui.find({ key: 'cfg-probe.marks-on' })).toBeUndefined()
+  // A feature that is not plugged in, and the hub's own settings, never show.
+  expect(await ui.find({ key: 'feature-other' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'Idle after (minutes)' })).toBeUndefined()
+
+  await ui.press({ key: 'feature-fold-probe' })
+  expect((await ui.find({ key: 'cfg-probe.marks-on' }))?.props).toMatchObject({ variant: 'primary' })
+  expect((await ui.find({ key: 'cfg-probe.marks-off' }))?.props).toMatchObject({ variant: 'secondary' })
+  expect(await ui.find({ type: 'Text', text: 'A mark on each reply.' })).toBeDefined()
+  expect((await ui.find({ key: 'cfg-probe.shape-Short' }))?.props).toMatchObject({ variant: 'primary' })
+  expect((await ui.find({ key: 'cfg-probe.style-next' }))?.props).toMatchObject({ label: 'a ▸' })
+  expect(await ui.find({ type: 'Text', text: '••• set · change it in /config' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'acme · set by your admin' })).toBeDefined()
+  expect(await ui.find({ key: 'cfg-probe.team-row' })).toBeDefined()
+
+  // One press each: on/off, a choice, a step, a number.
+  await ui.press({ key: 'cfg-probe.marks-off' })
+  await ui.press({ key: 'cfg-probe.shape-Long' })
+  await ui.press({ key: 'cfg-probe.style-next' })
+  await ui.press({ key: 'cfg-probe.depth-up' })
+  expect(sets).toEqual([
+    { key: 'probe.marks', value: false },
+    { key: 'probe.shape', value: 'Long' },
+    { key: 'probe.style', value: 'b' },
+    { key: 'probe.depth', value: 4 },
+  ])
+  await w.clock.settle()
+  expect((await ui.find({ key: 'cfg-probe.marks-off' }))?.props).toMatchObject({ variant: 'primary' })
+  expect(JSON.stringify(await ui.find({ key: 'cfg-probe.depth-row' }))).toContain('"children":["4"]')
   await ui.unmount()
 })

@@ -205,6 +205,10 @@ export type ModsPanelView = {
   isAllCards?: boolean
   /** Keys of the cards put aside with Later or Got it. */
   later?: string[]
+  /** The feature whose quick settings are unfolded. */
+  openFeature?: string | null
+  /** Every feature with settings, not only the first four. */
+  isAllFeatures?: boolean
 }
 export type ModsTabInput = { id: string; title: string; order?: number; command?: string }
 
@@ -239,6 +243,18 @@ export type ModsStopInput = { action?: ModsControlAction; scope?: ModsControlSco
 /** The stop, pause or resume in force (the `control` state): the last one raised, here or in another session. */
 export type ModsControl = ModsControlData & { action: ModsControlAction; source: string; at: number }
 export type ModsDeliverResult = { isDelivered: boolean; reason?: string }
+
+/** One setting of a plugged-in feature, from its `userConfig` as `/config` lists it (docs/decisions/0003). */
+export type ModsFeatureSetting = {
+  key: string
+  plugin: string
+  label: string
+  description: string
+  kind: 'boolean' | 'choice' | 'text' | 'number'
+  value: boolean | string | number | readonly string[]
+  options: readonly string[]
+  isLocked: boolean
+}
 
 /** A mod that said hello this session, and what it trades on the bus. */
 export type ModsHello = { name: string; version: string; publishes: string[]; consumes: string[] }
@@ -324,6 +340,8 @@ declare module 'claude-code' {
       outbox: Record<string, ModsNotice[]>
       /** The last stop, pause or resume (this session's, or another session's with scope `all`); null before any. */
       control: ModsControl | null
+      /** Every feature's own settings, from `/config` (docs/decisions/0003). */
+      settings: ModsFeatureSetting[]
     }
   }
 }

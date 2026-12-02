@@ -65,6 +65,7 @@ import {
   tabLayout,
 } from './look'
 import { HUB_TAB_EMPTY_KEY, hubTabBelow, isBlankTree } from './shared/render-safe'
+import { MAX_CHOICE_BUTTONS, type FeatureSetting, nextChoice, settingsOfPluggedIn, shownValue, toFeatureSettings } from './settings'
 import { costOf } from './shared/prices'
 import { redactText } from './shared/secrets'
 import { isTestCommand, summarizeRun } from './shared/test-runners'
@@ -132,6 +133,8 @@ const outboxAtom = atom({ plugin: 'mods-hub', key: 'outbox' } as const, {} as Re
 const controlAtom = atom({ plugin: 'mods-hub', key: 'control' } as const, null as ModsControl | null)
 const CLOSED_VIEW: ModsPanelView = { isMoreOpen: false, openChannel: null }
 const viewAtom = atom({ plugin: 'mods-hub', key: 'view' } as const, CLOSED_VIEW)
+/** Every feature's own settings (`/config` rows of their `userConfig`), listed off the drawing path. */
+const settingsAtom = atom({ plugin: 'mods-hub', key: 'settings' } as const, [] as FeatureSetting[])
 /** Families: the member id is the topic (latest) or the fact's key (facts). */
 const LATEST = { plugin: 'mods-hub', key: 'latest' } as const
 const FACTS = { plugin: 'mods-hub', key: 'facts' } as const
@@ -992,11 +995,45 @@ async function listPlugins($: EngineInterface, rt: Runtime): Promise<void> {
   }
 }
 
+// ── Features' quick settings (docs/decisions/0003) ──────────────────────────────────────────────────
+
+/** Lists every plugin's settings rows and keeps them in state when they changed; an older engine lists none. */
+async function refreshSettings($: EngineInterface): Promise<void> {
+  try {
+    const settings = toFeatureSettings(await $.config.list())
+    const current = await read($, settingsAtom)
+    if (JSON.stringify(current) !== JSON.stringify(settings)) await $.state.set({ plugin: 'mods-hub', key: 'settings' }, settings)
+  } catch (error) {
+    $.ui.log(`mods-hub: could not list the features' settings: ${error instanceof Error ? error.message : String(error)}`, { to: 'debug' })
+  }
+}
+
+/** One press on a feature's setting: Claude Code writes it as if from /config; a refusal says why. */
+async function setFeature($: EngineInterface, setting: FeatureSetting, value: boolean | string | number): Promise<void> {
+  try {
+    const done = await $.config.set({ key: setting.key, value })
+    if (done.deny !== undefined) $.ui.toast(`${setting.label} did not change: ${done.deny}`)
+  } catch (error) {
+    $.ui.toast(`${setting.label} did not change: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  await update($, viewAtom, view => ({ ...view, openFeature: setting.plugin }))
+  await refreshSettings($)
+}
+
+async function foldFeature($: EngineInterface, plugin: string): Promise<void> {
+  await update($, viewAtom, view => ({ ...view, openFeature: view.openFeature === plugin ? null : plugin }))
+}
+
+async function foldFeatures($: EngineInterface, isAll: boolean): Promise<void> {
+  await update($, viewAtom, view => ({ ...view, isAllFeatures: isAll }))
+}
+
 // ── The /hub command ────────────────────────────────────────────────────────────────────────────────
 
 async function openPanel($: EngineInterface, rt: Runtime, tab: string): Promise<boolean> {
   // What the panel draws from is in state before it opens.
   await flush($, rt)
+  await refreshSettings($)
   await $.state.set({ plugin: 'mods-hub', key: 'tab' }, tab)
   const opened = await $.ui.open({ id: PANE, title: PANE_TITLE })
   return opened.isPlaced
@@ -1090,6 +1127,8 @@ const CHANNEL_CONTROLS = 26
 const CHANNEL_SWITCH = 15
 /** Patch's cards shown before "+N more" (docs/decisions/0003). */
 const CARDS_SHOWN = 2
+/** Features with quick settings shown before "+N more features". */
+const FEATURES_SHOWN = 4
 /** The Select option that stands for "nothing picked" in the desktop's More menu. */
 const MORE_VALUE = '·more'
 
@@ -1371,6 +1410,80 @@ function drawChannel($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime, lo
 }
 
 /**
+ * One feature setting as a quick-settings row: on/off and up to three choices as one-press buttons (Off before On),
+ * more choices as one button that steps, a number as − and +, text as its value (secrets masked) with where to change
+ * it, a locked row as its value with who set it. Its description, dim, under it.
+ */
+function drawSetting($: EngineInterface, e: RenderInput<'Pane'>, look: Look, setting: FeatureSetting): RenderElement {
+  const { Box, Button, Text } = $.ui.resolve(e)
+  const key = `cfg-${setting.key}`
+  const label = (
+    <Box width={LABEL_COLUMNS} flexShrink={0} overflow="hidden">
+      <Text dimColor wrap="truncate-end">
+        {fit(setting.label, LABEL_COLUMNS)}
+      </Text>
+    </Box>
+  )
+  const valueRow = (body: RenderElement): RenderElement => (
+    <Box key={`${key}-row`} flexDirection="row" columnGap={1} alignItems="center" minWidth={0}>
+      {label}
+      {body}
+    </Box>
+  )
+  const room = look.columns - LABEL_COLUMNS - 1
+  let row: RenderElement
+  if (setting.isLocked) {
+    row = valueRow(look.line(`${shownValue(setting)} · set by your admin`, room, { dimColor: true }))
+  } else if (setting.kind === 'boolean') {
+    row = segmented($, e, look, {
+      key,
+      label: setting.label,
+      values: [
+        { value: 'off', label: 'Off' },
+        { value: 'on', label: 'On' },
+      ],
+      current: setting.value === true ? 'on' : 'off',
+      onPick: value => setFeature($, setting, value === 'on'),
+    })
+  } else if (setting.kind === 'choice' && setting.options.length <= MAX_CHOICE_BUTTONS) {
+    row = segmented($, e, look, {
+      key,
+      label: setting.label,
+      values: setting.options.map(option => ({ value: option, label: option })),
+      current: String(setting.value),
+      onPick: value => setFeature($, setting, value),
+    })
+  } else if (setting.kind === 'choice') {
+    row = valueRow(
+      <Box flexShrink={0}>
+        <Button key={`${key}-next`} label={`${String(setting.value)} ▸`} variant="primary" onPress={() => void setFeature($, setting, nextChoice(setting))} />
+      </Box>,
+    )
+  } else if (setting.kind === 'number') {
+    const value = Number(setting.value)
+    row = valueRow(
+      <Box flexDirection="row" columnGap={1} flexShrink={0} alignItems="center">
+        <Button key={`${key}-down`} label="−" onPress={() => void setFeature($, setting, value - 1)} />
+        <Text bold>{String(value)}</Text>
+        <Button key={`${key}-up`} label="+" onPress={() => void setFeature($, setting, value + 1)} />
+      </Box>,
+    )
+  } else {
+    row = valueRow(look.line(`${shownValue(setting)} · change it in /config`, room, { dimColor: true }))
+  }
+  return (
+    <Box key={key} flexDirection="column" minWidth={0}>
+      {row}
+      {setting.description === '' ? null : (
+        <Box key={`${key}-about`} paddingLeft={LABEL_COLUMNS + 1} minWidth={0}>
+          {look.line(setting.description, room, { dimColor: true })}
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+/**
  * One of Patch's cards: what needs the person in one sentence, a dim detail of two lines at most, then its fix and
  * Later (Got it, when there is nothing to fix here). Framed in the colour of its level (docs/decisions/0003).
  */
@@ -1401,7 +1514,7 @@ function drawCard($: EngineInterface, e: RenderInput<'Pane'>, look: Look, item: 
 
 async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime, look: Look): Promise<RenderElement> {
   const { Box, Button, Text } = $.ui.resolve(e)
-  const [mode, prefs, channels, tabs, inbox, control, view, now] = await Promise.all([
+  const [mode, prefs, channels, tabs, inbox, control, view, installed, settings, now] = await Promise.all([
     read($, modeAtom),
     read($, prefsAtom),
     read($, channelsAtom),
@@ -1409,8 +1522,14 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
     read($, inboxAtom),
     read($, controlAtom),
     read($, viewAtom),
+    read($, installedAtom),
+    read($, settingsAtom),
     $.clock.now(),
   ])
+  // Features plugged in: they said hello or own a tab; each one's own settings become quick-settings rows.
+  const pluggedIn = new Set([...installed.hello.map(hello => hello.name), ...tabs.map(tab => tab.owner)])
+  const features = settingsOfPluggedIn(settings, pluggedIn)
+  const shownFeatures = view.isAllFeatures === true ? features : features.slice(0, FEATURES_SHOWN)
   const work = controlLine(control)
   const width = look.columns
   const later = view.later ?? []
@@ -1467,6 +1586,33 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
         current: prefs.isNightOn ? 'on' : 'off',
         onPick: value => setFromPanel($, rt, current => ({ ...current, isNightOn: value === 'on' })),
       })}
+      {shownFeatures.map(feature => {
+        const isOpen = view.openFeature === feature.plugin
+        return (
+          <Box key={`feature-${feature.plugin}`} flexDirection="column" minWidth={0} marginTop={1}>
+            <Box flexDirection="row" columnGap={1} alignItems="center" minWidth={0}>
+              <Box flexShrink={1} minWidth={0} overflow="hidden">
+                <Text bold color="claude" wrap="truncate-end">
+                  {fit(feature.plugin, width - 30)}
+                </Text>
+              </Box>
+              {look.line(`· ${feature.settings.length === 1 ? '1 setting' : `${feature.settings.length} settings`}`, 14, { dimColor: true })}
+              <Box flexShrink={0}>
+                <Button key={`feature-fold-${feature.plugin}`} label={isOpen ? 'Hide ▴' : 'Show ▾'} dimColor={!isOpen} onPress={() => void foldFeature($, feature.plugin)} />
+              </Box>
+            </Box>
+            {isOpen ? feature.settings.map(setting => drawSetting($, e, look, setting)) : null}
+          </Box>
+        )
+      })}
+      {features.length > FEATURES_SHOWN ? (
+        <Box key="features-more" flexDirection="row" columnGap={1} alignItems="center" minWidth={0} marginTop={1}>
+          {look.line(view.isAllFeatures === true ? '' : `+${features.length - FEATURES_SHOWN} more features`, width - 12, { dimColor: true })}
+          <Box flexShrink={0}>
+            <Button key="features-all" label={view.isAllFeatures === true ? 'Fewer ▴' : 'Show ▾'} dimColor onPress={() => void foldFeatures($, view.isAllFeatures !== true)} />
+          </Box>
+        </Box>
+      ) : null}
     </Box>
   )
 
@@ -1838,6 +1984,7 @@ async function afterStart($: EngineInterface, rt: Runtime): Promise<void> {
   await heartbeat($, rt)
   refreshInstalled($, rt, await $.clock.now())
   await rt.listing
+  await refreshSettings($)
 }
 
 /** Registers a slash command. A refused name (Claude Code's own, or another mod's) is logged, never thrown, so the rest of session.start still runs. */
