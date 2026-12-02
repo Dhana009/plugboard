@@ -34,7 +34,7 @@ Some of their commits are authored "Claude": Plagemes built claude-mods with Cla
 
 | Part | Change |
 |---|---|
-| Home | Patch's cards (what needs you, each with its fix and Later), a problems line and the work line on top; Mode renamed Quick settings (You are, Questions, Silent, Night hours); channels and routing moved behind More; the Mods count row removed; the channel switch reads Off then On. Their tests changed only to open More first. |
+| Home | Patch's cards (what needs you, each with its fix and Later), a problems line and the work line on top; Mode renamed Quick settings (You are, Questions, Silent, Night hours); channels and routing moved behind More; the Mods count row removed; the channel switch reads Off then On; sections open with a full-width line; plugboard's own colours (`hooks/palette.ts`: orange names and mark, blue-violet for the choice that is on). Their tests changed only to open More first and to read the chosen colour. |
 | Quick settings for features | New `hooks/settings.ts`: every plugged-in feature's own `userConfig` rows (through `$.config.list` / `$.config.set`) drawn as one-press rows under its name, folded; secrets masked, locked rows read-only. |
 | Header | "Claude Mods · Hub" with their Slot mark and the counts became plugboard's mark (`○━●`) and name, with the mode pill; the panel title, `/hub` replies and `/hub status` say plugboard. DJ chose to keep the credit in these files, not on the panel. |
 

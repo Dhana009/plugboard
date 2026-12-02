@@ -65,6 +65,7 @@ import {
   tabLayout,
 } from './look'
 import { HUB_TAB_EMPTY_KEY, hubTabBelow, isBlankTree } from './shared/render-safe'
+import { CHOSEN_COLOR, NAME_COLOR } from './palette'
 import { MAX_CHOICE_BUTTONS, type FeatureSetting, nextChoice, settingsOfPluggedIn, shownValue, toFeatureSettings } from './settings'
 import { costOf } from './shared/prices'
 import { redactText } from './shared/secrets'
@@ -1150,21 +1151,22 @@ function kit($: EngineInterface, e: RenderInput<'Pane'>) {
   const columns = Math.max(20, e.props.bodyColumns || 80)
   const icon = (category: string, size = 14): RenderElement =>
     Svg === undefined ? <Text color="claude">{glyphOf(category)}</Text> : <Svg source={iconSvg(category, size)} alt={category} width={size} height={size} />
-  const kicker = (text: string, aside?: string): RenderElement => (
-    <Box flexDirection="row" columnGap={1} minWidth={0} overflow="hidden">
-      <Text color="claude">▪</Text>
-      <Text bold dimColor>
-        {text.toUpperCase()}
-      </Text>
-      {aside === undefined ? null : (
-        <Box flexShrink={1} minWidth={0} overflow="hidden">
-          <Text dimColor wrap="truncate-end">
-            {fit(aside, columns - text.length - 3)}
-          </Text>
-        </Box>
-      )}
-    </Box>
-  )
+  // A section starts with a full-width line and its name (`── QUICK SETTINGS ─────`), so sections never run together.
+  const kicker = (text: string, aside?: string): RenderElement => {
+    const title = text.toUpperCase()
+    const side = aside === undefined ? '' : fit(aside, Math.max(1, columns - title.length - 8))
+    const rest = Math.max(2, columns - 3 - title.length - (side === '' ? 1 : side.length + 2))
+    return (
+      <Box flexDirection="row" minWidth={0} overflow="hidden">
+        <Text wrap="truncate-end">
+          <Text dimColor>── </Text>
+          <Text bold>{title}</Text>
+          {side === '' ? null : <Text dimColor>{` ${side}`}</Text>}
+          <Text dimColor>{` ${'─'.repeat(rest)}`}</Text>
+        </Text>
+      </Box>
+    )
+  }
   const pill = (text: string, tone: Tone): RenderElement =>
     isTerminal ? (
       <Text color={tone}>{text}</Text>
@@ -1195,7 +1197,7 @@ function drawHeader($: EngineInterface, e: RenderInput<'Pane'>, look: Look, mem:
     look.Svg === undefined ? (
       <Text>
         <Text dimColor>○━</Text>
-        <Text color="claude">●</Text>
+        <Text color={NAME_COLOR}>●</Text>
       </Text>
     ) : (
       <look.Svg source={plugMarkSvg(18)} alt="plugboard" width={18} height={18} />
@@ -1318,11 +1320,20 @@ function segmented<T extends string>(
             key={`${input.key}-${one.value}`}
             label={one.label}
             dimColor={one.value !== input.current}
-            variant={one.value === input.current ? 'primary' : 'secondary'}
+            variant={one.value === input.current && !look.isTerminal ? 'primary' : 'secondary'}
             onPress={() => {
               if (one.value !== input.current) void input.onPick(one.value)
             }}
-          />
+          >
+            {/* The choice that is on now in plugboard's blue-violet, whatever the theme's accent (palette.ts). */}
+            {one.value === input.current ? (
+              <Text bold color={CHOSEN_COLOR}>
+                {one.label}
+              </Text>
+            ) : (
+              one.label
+            )}
+          </Button>
         ))}
         {input.aside === undefined ? null : (
           <Box flexShrink={1} minWidth={0} overflow="hidden">
@@ -1359,11 +1370,21 @@ function drawChannel($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime, lo
         key={`channel-${channel.id}-${value}`}
         label={value === 'on' ? 'On' : 'Off'}
         dimColor={!isCurrent}
-        variant={isCurrent ? 'primary' : 'secondary'}
+        variant={isCurrent && !look.isTerminal ? 'primary' : 'secondary'}
         onPress={() => {
           if (!isCurrent) void toggleChannel($, rt, channel.id)
         }}
-      />
+      >
+        {isCurrent ? (
+          <Text bold color={CHOSEN_COLOR}>
+            {value === 'on' ? 'On' : 'Off'}
+          </Text>
+        ) : value === 'on' ? (
+          'On'
+        ) : (
+          'Off'
+        )}
+      </Button>
     )
   }
   const controls = (
@@ -1601,7 +1622,7 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
           <Box key={`feature-${feature.plugin}`} flexDirection="column" minWidth={0} marginTop={1}>
             <Box flexDirection="row" columnGap={1} alignItems="center" minWidth={0}>
               <Box flexShrink={1} minWidth={0} overflow="hidden">
-                <Text bold color="claude" wrap="truncate-end">
+                <Text bold color={NAME_COLOR} wrap="truncate-end">
                   {fit(feature.plugin, width - 30)}
                 </Text>
               </Box>
@@ -1706,7 +1727,7 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
                 <Text color={row.tone}>{row.glyph}</Text>
               </Box>
               <Box width={badgeColumns} flexShrink={0} overflow="hidden">
-                <Text color="claude" dimColor wrap="truncate-end">
+                <Text color={NAME_COLOR} wrap="truncate-end">
                   {badge(row.source, badgeColumns)}
                 </Text>
               </Box>

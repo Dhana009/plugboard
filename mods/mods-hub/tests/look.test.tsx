@@ -5,6 +5,7 @@ import type { On, RenderPropsOf } from 'claude-code'
 import { categoryOf, glyphOf } from '../hooks/icons'
 import { ago, badge, controlLine, feedRow, fit, headerCounts, modePill, needsYou, problemsLine, statusReport, statusText, tabLayout } from '../hooks/look'
 import { DEFAULT_PREFS, deriveMode } from '../hooks/router'
+import { CHOSEN_COLOR } from '../hooks/palette'
 import { nextChoice, settingsOfPluggedIn, shownValue, toFeatureSettings } from '../hooks/settings'
 import type { ModsChannel, ModsControl, ModsInstalled, ModsNotice } from '../types'
 
@@ -15,6 +16,13 @@ const STOP: ModsControl = { id: 'c1', action: 'stop', scope: 'all', reason: 'STO
 
 
 /** Home's More (channels, where notices go) is folded at first (docs/decisions/0003): open it when it is closed. */
+
+/** A switch's current choice: the desktop's primary button, the terminal's blue-violet label (hooks/palette.ts). */
+const chosen = (node: unknown): boolean => {
+  const json = JSON.stringify(node ?? null)
+  return json.includes('"variant":"primary"') || json.includes(CHOSEN_COLOR)
+}
+
 async function openMore(ui: { find: (query: { key: string }) => Promise<{ props: Record<string, unknown> } | undefined>; press: (query: { key: string }) => Promise<unknown> }) {
   if ((await ui.find({ key: 'home-more' }))?.props.label === 'More ▸') await ui.press({ key: 'home-more' })
 }
@@ -187,9 +195,9 @@ for (const { surface, columns, label } of SURFACES) {
     }
 
     // Mode as segmented controls, the current value the primary.
-    expect((await ui.find({ key: 'interaction-auto' }))?.props).toMatchObject({ variant: 'primary' })
-    expect((await ui.find({ key: 'interaction-off' }))?.props).toMatchObject({ variant: 'secondary', dimColor: true })
-    expect((await ui.find({ key: 'presence-here' }))?.props).toMatchObject({ variant: 'primary' })
+    expect(chosen(await ui.find({ key: 'interaction-auto' }))).toBe(true)
+    expect(chosen(await ui.find({ key: 'interaction-off' }))).toBe(false)
+    expect(chosen(await ui.find({ key: 'presence-here' }))).toBe(true)
 
     // Channels with a health dot (under Home's More); the feed row with its time, glyph and badge, one line each.
     await openMore(ui)
@@ -212,7 +220,7 @@ for (const { surface, columns, label } of SURFACES) {
 
     // A segment press changes the shared prefs; the pill follows Silent.
     await ui.press({ key: 'silent-on' })
-    expect((await ui.find({ key: 'silent-on' }))?.props).toMatchObject({ variant: 'primary' })
+    expect(chosen(await ui.find({ key: 'silent-on' }))).toBe(true)
     expect(await ui.find({ type: 'Text', text: '● Here · Silent' })).toBeDefined()
     expect(w.statuses.at(-1)).toBe('▪ silent')
     await ui.unmount()
@@ -324,12 +332,12 @@ for (const { surface, columns, label } of WIDE) {
     const hint = await ui.find({ type: 'Text', text: /^Set the sender address/ })
     expect(hint?.props).toMatchObject({ dimColor: true, wrap: 'wrap' })
     expect(await ui.find({ type: 'Button', text: /^\[o(n|ff)\]$/ })).toBeUndefined()
-    expect((await ui.find({ key: 'channel-email-on' }))?.props).toMatchObject({ variant: 'primary' })
+    expect(chosen(await ui.find({ key: 'channel-email-on' }))).toBe(true)
     expect(await ui.find({ key: 'setup-email' })).toBeDefined()
     expect(await ui.find({ key: 'setup-telegram' })).toBeDefined()
     expect(await ui.find({ key: 'setup-desktop' })).toBeUndefined()
     await ui.press({ key: 'channel-email-off' })
-    expect((await ui.find({ key: 'channel-email-off' }))?.props).toMatchObject({ variant: 'primary' })
+    expect(chosen(await ui.find({ key: 'channel-email-off' }))).toBe(true)
     expect(JSON.parse(w.files.get('/home/me/.claude/claude-mods/hub/prefs.json') ?? '{}').channels?.email?.isEnabled).toBe(false)
 
     // Set up with no tab of the owner's: the whole hint unfolds with where the options live; again, it folds.
@@ -436,7 +444,7 @@ test('Home on the terminal: problems line, work line, two cards then more, Later
 
   // Quick settings stay one press each, Off before On.
   expect(await ui.find({ type: 'Text', text: 'QUICK SETTINGS' })).toBeDefined()
-  expect((await ui.find({ key: 'interaction-auto' }))?.props).toMatchObject({ variant: 'primary' })
+  expect(chosen(await ui.find({ key: 'interaction-auto' }))).toBe(true)
 
   // Set it up for a channel whose owner has no tab: More opens with its hint unfolded.
   expect(await ui.find({ type: 'Text', text: 'CHANNELS' })).toBeUndefined()
@@ -525,10 +533,10 @@ test('a plugged-in feature\'s settings fold under its name and change in one pre
   expect(await ui.find({ type: 'Text', text: 'Idle after (minutes)' })).toBeUndefined()
 
   await ui.press({ key: 'feature-fold-probe' })
-  expect((await ui.find({ key: 'cfg-probe.marks-on' }))?.props).toMatchObject({ variant: 'primary' })
-  expect((await ui.find({ key: 'cfg-probe.marks-off' }))?.props).toMatchObject({ variant: 'secondary' })
+  expect(chosen(await ui.find({ key: 'cfg-probe.marks-on' }))).toBe(true)
+  expect(chosen(await ui.find({ key: 'cfg-probe.marks-off' }))).toBe(false)
   expect(await ui.find({ type: 'Text', text: 'A mark on each reply.' })).toBeDefined()
-  expect((await ui.find({ key: 'cfg-probe.shape-Short' }))?.props).toMatchObject({ variant: 'primary' })
+  expect(chosen(await ui.find({ key: 'cfg-probe.shape-Short' }))).toBe(true)
   expect((await ui.find({ key: 'cfg-probe.style-next' }))?.props).toMatchObject({ label: 'a ▸' })
   expect(await ui.find({ type: 'Text', text: '••• set · change it in /config' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'acme · set by your admin' })).toBeDefined()
@@ -546,7 +554,7 @@ test('a plugged-in feature\'s settings fold under its name and change in one pre
     { key: 'probe.depth', value: 4 },
   ])
   await w.clock.settle()
-  expect((await ui.find({ key: 'cfg-probe.marks-off' }))?.props).toMatchObject({ variant: 'primary' })
+  expect(chosen(await ui.find({ key: 'cfg-probe.marks-off' }))).toBe(true)
   expect(JSON.stringify(await ui.find({ key: 'cfg-probe.depth-row' }))).toContain('"children":["4"]')
   await ui.unmount()
 })

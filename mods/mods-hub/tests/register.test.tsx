@@ -2,6 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine, Plugin } from 'claude-code/testing'
 import type { On, RenderPropsOf } from 'claude-code'
 
+import { CHOSEN_COLOR } from '../hooks/palette'
+
 /** Wednesday 7 October 2026, noon local time: outside the default quiet hours. */
 const NOON = new Date(2026, 9, 7, 12, 0, 0).getTime()
 const MINUTE = 60_000
@@ -133,6 +135,13 @@ const hub = ($: Engine, args: string) =>
 
 
 /** Home's More (channels, where notices go) is folded at first (docs/decisions/0003): open it when it is closed. */
+
+/** A switch's current choice: the desktop's primary button, the terminal's blue-violet label (hooks/palette.ts). */
+const chosen = (node: unknown): boolean => {
+  const json = JSON.stringify(node ?? null)
+  return json.includes('"variant":"primary"') || json.includes(CHOSEN_COLOR)
+}
+
 async function openMore(ui: { find: (query: { key: string }) => Promise<{ props: Record<string, unknown> } | undefined>; press: (query: { key: string }) => Promise<unknown> }) {
   if ((await ui.find({ key: 'home-more' }))?.props.label === 'More ▸') await ui.press({ key: 'home-more' })
 }
@@ -436,7 +445,7 @@ test('panel buttons flip when pressed after a tick; a bridge repeating its statu
     const interaction = prefs().interaction ?? 'auto'
     await press(interaction === 'on' ? 'interaction-off' : 'interaction-on')
     expect(prefs().interaction).toBe(interaction === 'on' ? 'off' : 'on')
-    expect((await ui.find({ key: interaction === 'on' ? 'interaction-off' : 'interaction-on' }))?.props.variant).toBe('primary')
+    expect(chosen(await ui.find({ key: interaction === 'on' ? 'interaction-off' : 'interaction-on' }))).toBe(true)
 
     const silent = prefs().isSilent === true
     await press(silent ? 'silent-off' : 'silent-on')
