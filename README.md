@@ -24,8 +24,13 @@ A feature is an ordinary Claude Code mod in its own repository. It follows [docs
 it works alone, and with plugboard installed it gets a tab in the panel (`registerTab`) and talks to the others
 (`publish`, `notify`, `share`). The why is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+From your own repository (unfold, truescribe, …): follow [docs/PLUG_IN.md](docs/PLUG_IN.md), the short path. Its
+settings show on the panel as one-press switches, from its own `userConfig`.
+
+Inside this repository (`mods/<your-mod>/`), copy the client code with:
+
 ```
-node scripts/sync-shared.mjs add <your-mod> hub-client render-safe   # copy the client code into your mod
+node scripts/sync-shared.mjs add <your-mod> hub-client render-safe
 ```
 
 Every claude-mods mod plugs in unchanged: the hub keeps its name `mods-hub` and its noun `$.mods`.
@@ -41,9 +46,9 @@ Every claude-mods mod plugs in unchanged: the hub keeps its name `mods-hub` and 
 | Path | Job |
 |---|---|
 | `mods/mods-hub/` | the panel, `/hub`, and `$.mods` |
-| `shared/` | code features copy in (hub client, safe drawing, …); `scripts/sync-shared.mjs` copies it |
+| `shared/` | code features copy in (hub client, safe drawing, …); `scripts/sync-shared.mjs` copies it into `mods/`, by hand from other repositories ([docs/PLUG_IN.md](docs/PLUG_IN.md)) |
 | `scripts/` | `sync-shared.mjs` (copies shared code), `check-render.mjs` (checks a feature's panel drawing) |
-| `docs/` | the contract, the architecture and the design language (all by Plagemes), and `docs/decisions/` (ours) |
+| `docs/` | the contract, the architecture and the design language (all by Plagemes); ours: `PLUG_IN.md` (plug in from your own repository), `decisions/`, `design/` |
 | `site/` | the sample page, published to GitHub Pages by `.github/workflows/pages.yml` |
 | `CHARACTER.md` | who plugboard is: Patch, its voice and sample lines |
 
