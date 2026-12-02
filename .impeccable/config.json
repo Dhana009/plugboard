@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "docs/design/board/index.html"
+        ],
+        "createdAt": "2026-12-02T16:14:22.100Z",
+        "reason": "plugboard-lead: the lit jack is the switchboard's indicator light, the one glow on the page; the board's whole metaphor"
+      }
+    ]
+  }
+}
