@@ -13,6 +13,7 @@ The decision to make plugboard a base with feature repositories is in the learni
 |---|---|---|
 | [0001](0001-sample-site-from-site-folder.md) | The sample page lives in `site/` and GitHub Actions publishes it to Pages | accepted |
 | [0002](0002-patch-the-switchboard-operator.md) | Plugboard's character is Patch, the switchboard operator | accepted |
+| [0006](0006-website-look-daylight-storybook-calm.md) | The website's look: daylight paper, storybook type, calm motion, orange only for "lit" | accepted |
 | [0005](0005-patch-is-the-grandpa-dragon.md) | Patch, plugboard's character, is the grandpa dragon | accepted |
 | [0004](0004-website-is-the-board.md) | plugboard's website is the board: ask Patch, a cable plugs you into the feature | accepted |
 | [0003](0003-hub-home-patch-at-the-desk.md) | The hub's Home becomes "Patch at the desk", with quick settings for every feature | accepted |

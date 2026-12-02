@@ -11,6 +11,24 @@
         ],
         "createdAt": "2026-12-02T16:14:22.100Z",
         "reason": "plugboard-lead: the lit jack is the switchboard's indicator light, the one glow on the page; the board's whole metaphor"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "docs/design/board/jack-fix.html"
+        ],
+        "createdAt": "2026-12-02T17:39:06.837Z",
+        "reason": "plugboard-lead: the BEFORE card shows the contrast problem on purpose (orange on cream, 2.75:1); the AFTER card is the fix"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "docs/design/board/jack-fix.html"
+        ],
+        "createdAt": "2026-12-02T17:39:06.974Z",
+        "reason": "plugboard-lead: the lit jack's warm glow is the switchboard indicator, the one glow on the page"
       }
     ]
   }
