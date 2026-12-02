@@ -21,7 +21,7 @@ Some of their commits are authored "Claude": Plagemes built claude-mods with Cla
 
 | Here | Original | Version | Changed by us |
 |---|---|---|---|
-| `mods/mods-hub/` | [mods/mods-hub](https://github.com/Plagemes/claude-mods/tree/e9815ce/mods/mods-hub) | 1.1.3 | nothing |
+| `mods/mods-hub/` | [mods/mods-hub](https://github.com/Plagemes/claude-mods/tree/e9815ce/mods/mods-hub) | 1.1.3 | the Home redesign of [decision 0003](docs/decisions/0003-hub-home-patch-at-the-desk.md), listed below |
 | `shared/` | [shared](https://github.com/Plagemes/claude-mods/tree/e9815ce/shared) | — | nothing |
 | `scripts/sync-shared.mjs` | [scripts/sync-shared.mjs](https://github.com/Plagemes/claude-mods/blob/e9815ce/scripts/sync-shared.mjs) | — | nothing |
 | `scripts/check-render.mjs` | [scripts/check-render.mjs](https://github.com/Plagemes/claude-mods/blob/e9815ce/scripts/check-render.mjs) | — | nothing |
@@ -30,8 +30,14 @@ Some of their commits are authored "Claude": Plagemes built claude-mods with Cla
 | `docs/DESIGN.md` | [docs/DESIGN.md](https://github.com/Plagemes/claude-mods/blob/e9815ce/docs/DESIGN.md) | — | nothing |
 | `LICENSE` | [LICENSE](https://github.com/Plagemes/claude-mods/blob/e9815ce/LICENSE) | — | one copyright line added for our changes, theirs first |
 
-Their mark stays where they put it: the panel's header still reads "Claude Mods · Hub" with their Slot mark, and
-`mods/mods-hub/.claude-plugin/plugin.json` still names Plagemes as author, with their homepage and repository.
+### Changes to `mods/mods-hub/` (decision 0003)
+
+| Part | Change |
+|---|---|
+| Header | "Claude Mods · Hub" with their Slot mark and the counts became plugboard's mark (`○━●`) and name, with the mode pill; the panel title, `/hub` replies and `/hub status` say plugboard. DJ chose to keep the credit in these files, not on the panel. |
+
+Their name stays where they put it: `mods/mods-hub/.claude-plugin/plugin.json` still names Plagemes as author, with
+their homepage and repository, and their Slot mark stays in `hooks/icons.ts` for the tab icons.
 
 When we change a taken file, its row here says what changed. When Plagemes change theirs, compare from `e9815ce` and
 bring the change in on purpose.

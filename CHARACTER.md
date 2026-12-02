@@ -28,5 +28,6 @@ into it. Patch connects them and stays out of the way. The decision behind this 
 ## Where Patch speaks
 
 - The [README](README.md) and the [sample page](site/index.html) use these lines.
-- Not the panel: the hub's header stays "Claude Mods · Hub", Plagemes' mark. Any change to how the panel looks is a
-  separate, later topic.
+- The hub's Home tab: Patch's cards tell you what needs you, each with its fix
+  ([decision 0003](docs/decisions/0003-hub-home-patch-at-the-desk.md)). Plagemes' credit lives in LICENSE, NOTICE,
+  CREDITS.md and the README, not on the panel.

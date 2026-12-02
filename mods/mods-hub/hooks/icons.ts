@@ -102,6 +102,10 @@ export function iconSvg(category: string, size = 16): string {
 /** The mark: the Slot, a 3x3 grid with only the bottom-right tile lit. */
 export const markSvg = (size = 18): string => iconSvg('core', size)
 
+/** plugboard's mark: a free jack, a cable and a lit jack (docs/decisions/0003). */
+export const plugMarkSvg = (size = 18): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round"><circle cx="5" cy="12" r="2.6" stroke="${QUIET}"/><path d="M7.6 12h8.8" stroke="${QUIET}"/><circle cx="19" cy="12" r="2.6" fill="${EMBER}" stroke="${EMBER}"/></svg>`
+
 /** A status dot as an SVG document: filled in `color` (a hex), or a hairline ring when `isHollow`. */
 export function dotSvg(color: string, isHollow: boolean, size = 8): string {
   const r = size / 2 - 1

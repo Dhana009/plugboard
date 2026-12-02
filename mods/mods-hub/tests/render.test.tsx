@@ -62,7 +62,7 @@ for (const surface of SURFACES) {
   test(`first draw on the ${surface}, before session.start and with no state: the frame and Home, never the engine's blank pane`, async ($, on) => {
     world(on)
     const ui = await mount($, surface)
-    expect(await ui.find({ type: 'Text', text: ' · Hub' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'plugboard' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '● Here' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Listing the installed mods…' })).toBeDefined()
     expect(await ui.find({ key: 'tab-home' })).toBeDefined()
@@ -89,13 +89,13 @@ test('a drawing that throws shows an error card with Retry, and Retry draws the 
   let isBroken = true
   on('state.get', { plugin: 'mods-hub', key: 'tabs' }, () => ({ value: { value: isBroken ? [null] : [], version: isBroken ? 1 : 2 } }))
   const ui = await mount($, 'desktop')
-  expect(await ui.find({ type: 'Text', text: '▪▪▪ Claude Mods could not draw this panel' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'plugboard could not draw this panel' })).toBeDefined()
   expect((await ui.find({ key: 'panel-retry' }))?.props).toMatchObject({ label: 'Retry' })
   expect(engineNodes(await ui.drawn())).toBe(0)
   isBroken = false
   await ui.press({ key: 'panel-retry' })
   expect(await ui.find({ key: 'panel-error' })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: ' · Hub' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'plugboard' })).toBeDefined()
   await ui.unmount()
 })
 
@@ -131,7 +131,7 @@ test("a tab whose owner never draws: the hub's frame and an empty state, with th
     const ui = await mount($, surface)
     // Beneath the hub the owner hands back the engine's node; under the frame's sized Boxes the engine would have
     // refused the whole panel (the desktop's "mods-hub has not drawn in this pane").
-    expect(await ui.find({ type: 'Text', text: ' · Hub' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'plugboard' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Quiet has nothing to show here yet.' })).toBeDefined()
     expect(engineNodes(await ui.drawn())).toBe(0)
     await ui.unmount()

@@ -107,7 +107,7 @@ export function statusReport(input: {
       : input.channels.map(channel => `${CHANNEL_DOT[channel.status].glyph} ${channel.id} ${channel.status}`).join(' · ')
   const tabs = ['home', ...input.tabs.map(tab => tab.id)]
   return [
-    '▪▪▪ Claude Mods · Hub',
+    '○━● plugboard',
     ROW('Mode', input.modeLine),
     ROW('Work', work.isHalted ? work.text : 'running'),
     ROW('Channels', channels),

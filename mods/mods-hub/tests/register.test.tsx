@@ -218,7 +218,7 @@ test('the shared panel: Home on every surface, a mod draws its own tab and keeps
   await mods($, 'registerTab', { id: 'router', title: 'Router', command: 'router' })
   await mods($, 'registerChannel', { id: 'phone', title: 'WhatsApp', audience: 'me', delivery: 'push', status: 'connected' })
   expect((await mods($, 'registerTab', { id: 'home', title: 'Mine' })).error).toContain('not "home"')
-  expect(String((await hub($, '')).text)).toBe('Claude Mods panel opened.')
+  expect(String((await hub($, '')).text)).toBe('plugboard panel opened.')
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'mods-hub', surface, component: 'Pane', requestId: 'claude-mods', props: PANE })
@@ -254,7 +254,7 @@ test('discovery and status: who said hello, what is installed, /hub status', { p
   expect(hello.value.installed.hello).toEqual([{ name: 'probe', version: '1.2.0', publishes: ['x.probe.ping'], consumes: ['test.result'] }])
   expect(hello.value.installed.plugins.map((plugin: { name: string }) => plugin.name)).toEqual(['mods-hub', 'probe'])
   const status = String((await hub($, 'status')).text)
-  expect(status).toContain('▪▪▪ Claude Mods · Hub')
+  expect(status).toContain('○━● plugboard')
   expect(status).toContain('Mode      here · interaction auto')
   expect(status).toContain('Channels  none registered')
   expect(status).toContain('Mods      2 mods (2 enabled) · 1 on the bus')

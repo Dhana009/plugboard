@@ -46,7 +46,7 @@ import {
   sanitizePrefs,
   withoutSource,
 } from './router'
-import { categoryOf, dotSvg, glyphOf, iconSvg, markSvg } from './icons'
+import { categoryOf, dotSvg, glyphOf, iconSvg, plugMarkSvg } from './icons'
 import {
   CHANNEL_DOT,
   CHANNEL_STATUS,
@@ -55,7 +55,6 @@ import {
   controlLine,
   feedRow,
   fit,
-  headerCounts,
   modCounts,
   modePill,
   needsSetup,
@@ -72,7 +71,7 @@ import { isTestCommand, summarizeRun } from './shared/test-runners'
 // ── Constants ───────────────────────────────────────────────────────────────────────────────────────
 
 const PANE = 'claude-mods'
-const PANE_TITLE = 'Claude Mods'
+const PANE_TITLE = 'plugboard'
 const HOME = 'home'
 /** Cross-session files, under the home directory. */
 const HUB_DIR = '.claude/claude-mods/hub'
@@ -1011,7 +1010,7 @@ async function runHub($: EngineInterface, rt: Runtime, args: string): Promise<st
   const now = await $.clock.now()
   switch (command.kind) {
     case 'open':
-      return (await openPanel($, rt, HOME)) ? 'Claude Mods panel opened.' : 'Claude Mods panel opened; widen the terminal to see it.'
+      return (await openPanel($, rt, HOME)) ? 'plugboard panel opened.' : 'plugboard panel opened; widen the terminal to see it.'
     case 'status': {
       const mode = await refreshMode($, rt, 'timer')
       const { channels, tabs, control, installed } = rt.mem
@@ -1065,8 +1064,8 @@ async function runHub($: EngineInterface, rt: Runtime, args: string): Promise<st
 
 // ── The panel ───────────────────────────────────────────────────────────────────────────────────────
 //
-// One frame for every tab (docs/DESIGN.md, as mod-store draws it): the Slot mark with "Claude Mods · Hub", the counts
-// and the mode as a pill; then the tab bar (the owner's category glyph in the terminal, its icon elsewhere): Home and
+// One frame for every tab: plugboard's mark and name and the mode as a pill (docs/decisions/0003; Plagemes' original
+// frame, the Slot mark with "Claude Mods · Hub" and the counts, is credited in CREDITS.md); then the tab bar (the owner's category glyph in the terminal, its icon elsewhere): Home and
 // the first nine tabs pinned with their digits `0`–`9`, the rest behind More (a menu on the desktop, a dim second row
 // on the terminal, a fold on the phone); then the tab. Home is cards: the mode as segmented controls, the
 // automatic-work strip, the channels with health dots, routing, the mods, and the activity feed.
@@ -1139,41 +1138,26 @@ function kit($: EngineInterface, e: RenderInput<'Pane'>) {
   return { isTerminal, isNarrow: columns < NARROW_COLUMNS, columns, Svg, icon, kicker, pill, dot, line }
 }
 
-/** The frame's header: mark and name, then the counts and the mode pill (the counts give way first when narrow). */
-function drawHeader($: EngineInterface, e: RenderInput<'Pane'>, look: Look, mem: { mode: ModsMode; installed: ModsInstalled; tabs: ModsTab[]; channels: ModsChannel[] }, now: number): RenderElement {
+/** The frame's header: plugboard's mark and name, then the mode pill (docs/decisions/0003; no counts, no credit line). */
+function drawHeader($: EngineInterface, e: RenderInput<'Pane'>, look: Look, mem: { mode: ModsMode }, now: number): RenderElement {
   const { Box, Text } = $.ui.resolve(e)
   const mark =
     look.Svg === undefined ? (
       <Text>
-        <Text dimColor>▪▪</Text>
-        <Text color="claude">▪</Text>
+        <Text dimColor>○━</Text>
+        <Text color="claude">●</Text>
       </Text>
     ) : (
-      <look.Svg source={markSvg(18)} alt="Claude Mods" width={18} height={18} />
+      <look.Svg source={plugMarkSvg(18)} alt="plugboard" width={18} height={18} />
     )
   const pill = modePill(mem.mode, now)
-  // `▪▪▪ Claude Mods · Hub` is 21 cells, the pill its text and its frame; the counts get the rest.
-  const countsRoom = look.columns - 21 - pill.text.length - (look.isTerminal ? 4 : 8)
   return (
     <Box key="header" flexDirection="row" justifyContent="space-between" alignItems="center" columnGap={2}>
       <Box flexDirection="row" columnGap={1} flexShrink={0} alignItems="center">
         {mark}
-        <Text>
-          <Text bold>Claude </Text>
-          <Text bold italic color="claude">
-            Mods
-          </Text>
-          <Text dimColor> · Hub</Text>
-        </Text>
+        <Text bold>plugboard</Text>
       </Box>
-      <Box flexDirection="row" columnGap={2} flexShrink={1} minWidth={0} justifyContent="flex-end" alignItems="center">
-        {look.isNarrow || countsRoom < 12 ? null : (
-          <Box flexShrink={1} minWidth={0} overflow="hidden">
-            <Text dimColor wrap="truncate-end">
-              {fit(headerCounts(mem.installed, mem.tabs, mem.channels), countsRoom)}
-            </Text>
-          </Box>
-        )}
+      <Box flexDirection="row" flexShrink={1} minWidth={0} justifyContent="flex-end" alignItems="center">
         {look.pill(pill.text, pill.tone)}
       </Box>
     </Box>
@@ -1570,12 +1554,10 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
 async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, next: (e: RenderInput<'Pane'>) => Promise<RenderElement>, rt: Runtime): Promise<RenderElement> {
   const { Box, Text } = $.ui.resolve(e)
   const look = kit($, e)
-  const [active, registered, mode, installed, channels, view, now] = await Promise.all([
+  const [active, registered, mode, view, now] = await Promise.all([
     read($, tabAtom),
     read($, tabsAtom),
     read($, modeAtom),
-    read($, installedAtom),
-    read($, channelsAtom),
     read($, viewAtom),
     $.clock.now(),
   ])
@@ -1583,7 +1565,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, next: (e: Re
   const current = tabs.find(tab => tab.id === active)
   const frame = (
     <Box key="frame" flexDirection="column" rowGap={look.isTerminal ? 0 : 1}>
-      {drawHeader($, e, look, { mode, installed, tabs, channels }, now)}
+      {drawHeader($, e, look, { mode }, now)}
       {drawTabBar($, e, look, tabs, current, view)}
     </Box>
   )
@@ -1640,7 +1622,7 @@ async function drawPanel($: EngineInterface, e: RenderInput<'Pane'>, next: (e: R
     return await drawPane($, e, next, rt)
   } catch (error) {
     const reason = oneLine(error instanceof Error ? error.message : String(error), 240)
-    $.ui.log(`mods-hub: the Claude Mods panel failed to draw on the ${e.surface} surface: ${reason}`, { to: 'debug' })
+    $.ui.log(`mods-hub: the plugboard panel failed to draw on the ${e.surface} surface: ${reason}`, { to: 'debug' })
     return drawPanelError($, e, reason)
   }
 }
@@ -1651,7 +1633,7 @@ function drawPanelError($: EngineInterface, e: RenderInput<'Pane'>, reason: stri
   return (
     <Box key="panel-error" flexDirection="column" rowGap={1} minWidth={0}>
       <Text bold color="error">
-        ▪▪▪ Claude Mods could not draw this panel
+        plugboard could not draw this panel
       </Text>
       <Text dimColor wrap="wrap">
         {reason === '' ? 'Something went wrong while drawing.' : reason}
@@ -1690,12 +1672,12 @@ async function setPresenceFromPanel($: EngineInterface, rt: Runtime, presence: '
 
 async function resumeFromPanel($: EngineInterface, rt: Runtime, scope: ModsControlScope): Promise<void> {
   await noteActivity($, rt)
-  await raiseControl($, rt, { action: 'resume', scope, reason: 'Resume in the Claude Mods panel', by: 'you, at the terminal' }, 'mods-hub')
+  await raiseControl($, rt, { action: 'resume', scope, reason: 'Resume in the plugboard panel', by: 'you, at the terminal' }, 'mods-hub')
 }
 
 async function holdFromPanel($: EngineInterface, rt: Runtime, action: 'pause' | 'stop'): Promise<void> {
   await noteActivity($, rt)
-  await raiseControl($, rt, { action, scope: 'session', reason: `${action === 'stop' ? 'Stop' : 'Pause'} in the Claude Mods panel`, by: 'you, at the terminal' }, 'mods-hub')
+  await raiseControl($, rt, { action, scope: 'session', reason: `${action === 'stop' ? 'Stop' : 'Pause'} in the plugboard panel`, by: 'you, at the terminal' }, 'mods-hub')
 }
 
 async function cycleRoute($: EngineInterface, rt: Runtime, level: ModsLevel): Promise<void> {
@@ -1749,7 +1731,7 @@ async function startSession($: EngineInterface, rt: Runtime): Promise<void> {
   await loadShared($, rt)
   await registerCommand($, {
     name: 'hub',
-    description: 'Opens the Claude Mods panel (Home: mode, channels, routing, mods); with a word, sets silent, night, away, interaction or a route.',
+    description: 'Opens the plugboard panel (Home: what needs you, work, quick settings, recent); with a word, sets silent, night, away, interaction or a route.',
     argumentHint: '[status | silent [min|off] | night [on|off|22:00-07:00] | away | back | interaction auto|on|off | route <level> <where> | tab <id> | test]',
   })
   rt.timer?.cancel()

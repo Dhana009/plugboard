@@ -39,7 +39,7 @@ describe('look', () => {
   test('/hub status is aligned rows under the header line', () => {
     const report = statusReport({ mode: HERE, modeLine: 'here · interaction auto', control: null, channels: [], tabs: [], installed: EMPTY })
     expect(report.split('\n')).toEqual([
-      '▪▪▪ Claude Mods · Hub',
+      '○━● plugboard',
       'Mode      here · interaction auto',
       'Work      running',
       'Channels  none registered (install a bridge such as whatsapp-bridge or desktop-notify)',
@@ -148,17 +148,15 @@ for (const { surface, columns, label } of SURFACES) {
     const ui = await $.ui.mount({ plugin: 'mods-hub', surface, component: 'Pane', requestId: 'claude-mods', props: pane(columns) })
     const isTerminal = surface === 'terminal'
 
-    // Header: the name, the counts (when there is room) and the mode as a pill.
-    expect(await ui.find({ type: 'Text', text: ' · Hub' })).toBeDefined()
+    // Header: plugboard's name and the mode as a pill; no counts and no credit line (docs/decisions/0003).
+    expect(await ui.find({ type: 'Text', text: 'plugboard' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '● Here' })).toBeDefined()
-    const counts = await ui.find({ type: 'Text', text: '0 mods · 11 tabs · 1 channel' })
-    if (columns >= 64) expect(counts).toBeDefined()
-    else expect(counts).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: '0 mods · 11 tabs · 1 channel' })).toBeUndefined()
     // The mark and the tab icons: glyphs in the terminal, Svg elsewhere.
     // The mark is the first Svg off the terminal; the terminal draws glyphs only.
     const mark = await ui.find({ type: 'Svg' })
     if (isTerminal) expect(mark).toBeUndefined()
-    else expect(mark?.props).toMatchObject({ alt: 'Claude Mods' })
+    else expect(mark?.props).toMatchObject({ alt: 'plugboard' })
     const tabSlot = JSON.stringify(await ui.find({ key: 'slot-tab-t0' }))
     expect(tabSlot.includes('"type":"Svg"')).toBe(!isTerminal)
 
