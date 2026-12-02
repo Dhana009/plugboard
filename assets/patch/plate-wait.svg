@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="title">
+  <title id="title">Patch the jack plate, listening</title>
+  <circle cx="120" cy="120" r="117" fill="#1b1916" stroke="#34302a" stroke-width="2"/>
+
+  <rect x="32" y="108" width="176" height="24" rx="6" fill="#34302a" stroke="#b3aa9b" stroke-width="3"/>
+  <rect x="45" y="60" width="150" height="119" rx="18" fill="#34302a" stroke="#b3aa9b" stroke-width="3"/>
+  <rect x="45" y="55" width="150" height="117" rx="18" fill="#221f1b" stroke="#b3aa9b" stroke-width="4"/>
+
+  <path d="M64 74h7m98 0h7M64 152h7m98 0h7" stroke="#b3aa9b" stroke-width="4" stroke-linecap="round"/>
+  <g fill="#efe9df">
+    <ellipse cx="88" cy="99" rx="4.5" ry="5.5"/>
+    <ellipse cx="152" cy="99" rx="4.5" ry="5.5"/>
+  </g>
+  <circle cx="120" cy="119" r="13" fill="#1b1916" stroke="#b3aa9b" stroke-width="5"/>
+  <path d="M107 142q13 11 26 0" fill="none" stroke="#b3aa9b" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

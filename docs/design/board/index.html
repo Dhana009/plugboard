@@ -19,8 +19,9 @@
   header a { color: var(--muted); font-size: 14px; }
 
   /* Patch, the operator, at the console */
-  .console { display: grid; grid-template-columns: 76px 1fr; gap: 18px; align-items: start; background: var(--board-2); border: 1px solid var(--edge); border-radius: 14px; padding: 18px; }
-  .patch { width: 76px; height: 76px; border-radius: 50%; background: #2a2622; display: grid; place-items: center; border: 1px solid var(--edge); }
+  .console { display: grid; grid-template-columns: 96px 1fr; gap: 18px; align-items: start; background: var(--board-2); border: 1px solid var(--edge); border-radius: 14px; padding: 18px; }
+  .patch { width: 96px; height: 96px; border-radius: 50%; background: #2a2622; display: grid; place-items: center; border: 1px solid var(--edge); overflow: hidden; }
+  .patch img { display: block; }
   .say { font-size: 17px; margin: 2px 0 12px; }
   .say b { color: var(--lit); }
   form { display: flex; gap: 10px; }
@@ -86,10 +87,7 @@
   </header>
 
   <section class="console" aria-label="Ask Patch">
-    <div class="patch" aria-hidden="true">
-      <!-- Patch, placeholder until the character is chosen: an operator's headset with a lit plug -->
-      <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#b3aa9b" stroke-width="2.4" stroke-linecap="round"><path d="M10 28v-6a14 14 0 0 1 28 0v6"/><rect x="6" y="26" width="8" height="12" rx="3"/><rect x="34" y="26" width="8" height="12" rx="3"/><path d="M38 38c0 4-4 6-9 6"/><circle cx="26" cy="44" r="3" fill="#d77757" stroke="#d77757"/></svg>
-    </div>
+    <div class="patch" aria-hidden="true"><img id="patchface" src="" alt="" width="88" height="88"></div>
     <div>
       <p class="say" id="say"><b>Patch:</b> Features for Claude Code. Tell me what's bugging you and I'll plug you into the one that fixes it.</p>
       <form id="ask">
@@ -113,6 +111,10 @@
 <script src="features.js"></script>
 <script>
   const data = window.PLUGBOARD
+  // Patch's face: plate (a piece of the board, alive) by default; ?patch=operator shows the other finalist.
+  const who = new URLSearchParams(location.search).get('patch') === 'operator' ? 'operator' : 'plate'
+  const face = mood => { document.getElementById('patchface').src = '../../../assets/patch/' + who + '-' + mood + '.svg' }
+  face('wait')
   const EMPTY = 3
   const board = document.getElementById('board'), cables = document.getElementById('cables'), stage = document.getElementById('stage')
   const card = document.getElementById('card'), say = document.getElementById('say'), need = document.getElementById('need')
@@ -125,7 +127,7 @@
     : `<li><button class="jack empty" data-i="${i}"><span class="hole" aria-hidden="true"></span><span class="name">free jack</span><span class="code">ask for a feature</span></button></li>`).join('')
   board.querySelectorAll('.jack.feature').forEach(el => el.addEventListener('click', () => plug(jacks[+el.dataset.i].f, '', el)))
   board.querySelectorAll('.jack.empty').forEach(el => el.addEventListener('click', () => {
-    light(el); cables.innerHTML = ''; card.className = 'card'
+    light(el); cables.innerHTML = ''; card.className = 'card'; face('none')
     say.innerHTML = '<b>Patch:</b> A free jack. Tell me what you would plug in here, and I will turn it into a request.'
     need.focus()
   }))
@@ -164,7 +166,7 @@
 
   function plug(f, text, el) {
     el = el || board.querySelector('.jack.feature[data-i="' + data.features.indexOf(f) + '"]')
-    light(el); cable(el, false)
+    light(el); cable(el, false); face('found')
     say.innerHTML = '<b>Patch:</b> ' + (text ? 'Found it. ' : '') + 'That\'s <b>' + esc(f.label) + '</b>: ' + esc(f.name) + '.'
     const install = '/plugin marketplace add ' + f.repo + '\n/plugin install ' + f.plugin + '@' + f.market + '\n/reload-plugins'
     const prompt = 'Read https://github.com/' + f.repo + ' (its README, docs/ and .claude-plugin/plugin.json). Then explain to me, in plain words: what ' + f.name + ' does, how it is built, how it works, and how I would use it' + (text ? ' for this: "' + text + '"' : '') + '.'
@@ -181,7 +183,7 @@
 
   function missing(text, closest) {
     const el = board.querySelector('.jack.empty')
-    light(el); cable(el, true)
+    light(el); cable(el, true); face('none')
     say.innerHTML = '<b>Patch:</b> Nothing on the board does that yet. Ask for it, and it gets built.'
     const title = 'Feature request: ' + text
     const body = 'What I need:\n' + text + '\n\nWhy I need it (what happens today):\n\n\nAsked from the plugboard board.'

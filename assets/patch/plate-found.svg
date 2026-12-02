@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="title">
+  <title id="title">Patch the jack plate, connected to a live line</title>
+  <circle cx="120" cy="120" r="117" fill="#1b1916" stroke="#34302a" stroke-width="2"/>
+
+  <rect x="32" y="108" width="176" height="24" rx="6" fill="#34302a" stroke="#b3aa9b" stroke-width="3"/>
+  <rect x="45" y="60" width="150" height="119" rx="18" fill="#34302a" stroke="#b3aa9b" stroke-width="3"/>
+  <rect x="45" y="55" width="150" height="117" rx="18" fill="#221f1b" stroke="#b3aa9b" stroke-width="4"/>
+
+  <path d="M64 74h7m98 0h7M64 152h7m98 0h7" stroke="#b3aa9b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M80 101q8-12 16 0m48 0q8-12 16 0" fill="none" stroke="#efe9df" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="120" cy="119" r="15.5" fill="#d77757"/>
+  <circle cx="120" cy="119" r="8" fill="#1b1916"/>
+  <path d="M103 141q17 7 34 0c-4 19-30 19-34 0Z" fill="#b3aa9b"/>
+
+  <path d="M157 119c31 0 51 19 51 46 0 26-20 44-47 44h-16" fill="none" stroke="#1b1916" stroke-width="12" stroke-linecap="round"/>
+  <path d="M157 119c31 0 51 19 51 46 0 26-20 44-47 44h-16" fill="none" stroke="#b3aa9b" stroke-width="7" stroke-linecap="round"/>
+  <path d="M121 119h20" stroke="#efe9df" stroke-width="8" stroke-linecap="round"/>
+  <rect x="137" y="109" width="25" height="20" rx="5" fill="#34302a" stroke="#efe9df" stroke-width="3.5"/>
+</svg>
