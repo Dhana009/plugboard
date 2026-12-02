@@ -1,0 +1,56 @@
+# plugboard
+
+**The base that Claude Code features plug into.** Install it once: you get one panel with tabs, and a contract any
+feature uses to show its tab, share facts and send notices. A feature plugs in and never builds its own screen again.
+
+> **Built on [claude-mods](https://github.com/Plagemes/claude-mods) by [Plagemes](https://github.com/plagemes) and
+> contributors** (MIT). The hub, its contract and its design are their work; this repository keeps their commit
+> history, license and names. Their 219 mods install from [their store](https://plagemes.github.io/claude-mods/).
+> Full credits: [CREDITS.md](CREDITS.md) · [NOTICE](NOTICE) · cite: [CITATION.cff](CITATION.cff).
+
+## Install
+
+```
+/plugin marketplace add Dhana009/plugboard
+/plugin install mods-hub@plugboard
+```
+Then `/reload-plugins`, and `/hub` opens the panel. Needs Claude Code 2.1.292 or later.
+
+## Plug a feature in
+
+A feature is an ordinary Claude Code mod in its own repository. It follows [docs/MOD_CONTRACT.md](docs/MOD_CONTRACT.md):
+it works alone, and with plugboard installed it gets a tab in the panel (`registerTab`) and talks to the others
+(`publish`, `notify`, `share`). The why is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+```
+node scripts/sync-shared.mjs add <your-mod> hub-client render-safe   # copy the client code into your mod
+```
+
+Every claude-mods mod plugs in unchanged: the hub keeps its name `mods-hub` and its noun `$.mods`.
+
+## Features that plug in
+
+| Repository | What it adds |
+|---|---|
+| [plugboard-character](https://github.com/Dhana009/plugboard-character) | reply shapes, personas, depth and style of explaining, marks on replies |
+
+## Folders
+
+| Path | Job |
+|---|---|
+| `mods/mods-hub/` | the panel, `/hub`, and `$.mods` |
+| `shared/` | code features copy in (hub client, safe drawing, …); `scripts/sync-shared.mjs` copies it |
+| `scripts/` | `sync-shared.mjs` (copies shared code), `check-render.mjs` (checks a feature's panel drawing) |
+| `docs/` | the contract, the architecture and the design language (all by Plagemes) |
+
+## Credits and license
+
+MIT. Copyright (c) 2026 Plagemes for claude-mods, the original work, and Dhana009 for plugboard's changes and additions.
+See [CREDITS.md](CREDITS.md).
+
+## Checks
+
+```
+claude plugin test mods/mods-hub      # the hub's own tests
+node scripts/sync-shared.mjs --check  # copies in sync
+```

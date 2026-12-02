@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use plugboard, please cite it and the work it is built on: claude-mods by Plagemes."
+title: plugboard
+type: software
+authors:
+  - name: Dhana009
+repository-code: "https://github.com/Dhana009/plugboard"
+license: MIT
+version: 0.1.0
+references:
+  - type: software
+    title: claude-mods
+    authors:
+      - name: Plagemes
+    repository-code: "https://github.com/Plagemes/claude-mods"
+    url: "https://plagemes.github.io/claude-mods/"
+    version: 2.0.0
+    commit: e9815cead031a647d51b71d6ecbf9ca1b3842197
+    license: MIT

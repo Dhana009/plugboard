@@ -1,0 +1,8 @@
+plugboard
+Copyright (c) 2026 Dhana009
+
+This product includes software from claude-mods (https://github.com/Plagemes/claude-mods),
+Copyright (c) 2026 Plagemes and contributors, licensed under the MIT License.
+Taken at commit e9815cead031a647d51b71d6ecbf9ca1b3842197 (version 2.0.0): mods/mods-hub, shared/,
+scripts/sync-shared.mjs, scripts/check-render.mjs, docs/MOD_CONTRACT.md, docs/ARCHITECTURE.md, docs/DESIGN.md.
+See CREDITS.md for the full list and LICENSE for the license text.
