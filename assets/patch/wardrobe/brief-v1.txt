@@ -1,0 +1,26 @@
+"Patch" is plugboard's mascot, a cute grandpa dragon: see /private/tmp/claude-501/-Users-apple-personal-plugboard/49446077-a426-4057-b0ed-7899a967fb7f/scratchpad/proof/turn/turnaround.png (FRONT view) and the
+coloured daylight study /private/tmp/claude-501/-Users-apple-personal-plugboard/49446077-a426-4057-b0ed-7899a967fb7f/scratchpad/proof/colour/colour-2-paper.png. plugboard plugs people into Claude Code features. The owner:
+"make sure he has different clothes. The clothes should be modern, not the same clothes every time… goggles or not
+goggles, different accessories… depending on the plug-in… he is customizable."
+
+So Patch has a WARDROBE: the same body, face, horns, wings and tail every time (keep him exactly the same character),
+with modern clothes and accessories that change with the feature he is helping with. Think of the body as a base and
+each outfit as a layer that can be swapped later.
+
+Make wardrobe.png (about 1792x1024): SIX outfits side by side, same FRONT pose and scale, raw pencil sketch with soft
+daylight colour (cream paper #f4efe6, ink lines, the orange #d77757 only as a small accent), a short handwritten label
+under each:
+1. EVERYDAY (the board's home look): modern and relaxed, e.g. an overshirt or light bomber over a tee, a slim headset
+   around his neck, glasses optional.
+2. SAY-IT-ONCE (remembers what you agreed): e.g. a knit beanie, a scarf, a small notebook in a chest pocket.
+3. ONSAMEPAGE (clear replies, characters): e.g. a smart casual cardigan or hoodie, a headset with a mic, a speech-bubble pin.
+4. UNFOLD (a knowledge bank of notes): e.g. a utility vest with pockets, goggles pushed up on his forehead, a folded map.
+5. TRUESCRIBE (writing to a standard): e.g. a crisp shirt with rolled sleeves, round glasses, a fountain pen behind a horn.
+6. BUILDER (when a feature is not built yet): e.g. a work jacket or apron, safety goggles, a pencil and a tape measure.
+
+Also make accessories.png (about 1536x768): the separate swappable pieces in rows, lightly labelled: glasses (2 kinds),
+goggles, headset, beanie, cap, scarf, notebook, map, fountain pen, tape measure, a small bag; each drawn so it would sit
+on this same dragon.
+
+Write WARDROBE.txt: per outfit, one line on what it says about the feature. Use your image-generation tool.
+Write only in this folder. Then stop.

@@ -1,0 +1,18 @@
+"Patch" is plugboard's mascot, a cute grandpa dragon: see /private/tmp/claude-501/-Users-apple-personal-plugboard/49446077-a426-4057-b0ed-7899a967fb7f/scratchpad/proof/turn/turnaround.png (FRONT view) and the
+coloured daylight study /private/tmp/claude-501/-Users-apple-personal-plugboard/49446077-a426-4057-b0ed-7899a967fb7f/scratchpad/proof/colour/colour-2-paper.png. Keep him exactly the same character in every frame.
+
+We need a RAW MOTION signal for his key moment, "found it": a visitor told him a problem, he works out which feature
+fixes it, and plugs a cable into the lit jack. Draw SIX keyframes as separate images, each about 1024x1024, same
+camera, same scale, same position on the page, plain cream paper #f4efe6, raw pencil with soft daylight colour, the
+orange #d77757 ONLY on the jack that lights up at the end. A small plugboard panel with 3 jacks sits at his right.
+
+1. frame-1-listen.png   idle, leaning in slightly, one ear/head tilt, eyes on the viewer, a cable loosely in one hand
+2. frame-2-think.png    looks up and aside, claw at his chin, eyebrows up (working it out)
+3. frame-3-idea.png     eyes widen, a small smile starts, wings lift a little (he found it)
+4. frame-4-reach.png    turns toward the panel, cable plug raised toward the middle jack
+5. frame-5-plug.png     plug pushed into the middle jack; that jack glows orange; tiny spark lines
+6. frame-6-proud.png    turns back to the viewer, warm proud smile, a small thumbs-up, the jack still lit
+
+Keep body proportions, horns, belly and tail identical between frames so they can be played as a flipbook.
+Write MOTION.txt: for each frame, the hold time in milliseconds you suggest and the feeling. Use your image-generation
+tool. Write only in this folder. Then stop.

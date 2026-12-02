@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plugboard: Patch's wardrobe</title>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@600&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f4efe6;color:#2b2622;font:16px/1.55 "Nunito Sans",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
+h1{font:600 34px/1.15 Alegreya,serif;margin:0 0 6px}h2{font:600 24px Alegreya,serif;margin:28px 0 8px}
+.l{color:#5f574f;margin:0 0 14px;max-width:75ch}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}nav a{color:#2b2622;font-weight:700;border:1.5px solid #2b2622;border-radius:10px;padding:6px 12px;text-decoration:none}
+nav a:focus-visible{outline:3px solid #a84a1a;outline-offset:2px}
+figure{margin:0;background:#fffaf2;border:1px solid #ddd2c2;border-radius:14px;padding:10px}figure img{width:100%;display:block;border-radius:8px}
+figcaption{color:#5f574f;font-size:14px;margin-top:6px}
+.l a,figcaption a{color:#a84a1a;font-weight:700}
+table{border-collapse:collapse;width:100%;background:#fffaf2;border:1px solid #ddd2c2;border-radius:12px;overflow:hidden;font-size:15px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid #ece3d6;vertical-align:top}th{font-weight:700;background:#efe7da}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.tag{font:700 12px ui-monospace,Menlo,monospace;color:#5f574f}
+</style></head><body><main>
+<h1>Patch's wardrobe: one dragon, a new outfit per feature</h1>
+<p class="l">DJ, 2026-12-02: "different clothes… modern, not the same clothes every time… goggles or not goggles, different accessories… depending on the plug-in… customizable." Patch stays the same dragon; only three layers change with the feature he is helping with.</p>
+<nav aria-label="This round"><a href="serif-options.html">Headline font</a><a href="direction.html">Story, 12 moments</a><a href="patch-motion.html">Motion test</a></nav>
+<figure><img src="../../../assets/patch/wardrobe/wardrobe-v4.jpg" alt="Six outfits of Patch the grandpa dragon: everyday, say-it-once, onsamepage, unfold, truescribe, builder"><figcaption>Locked direction (round 4). A fresh reviewer said "yes, lock it" on two conditions, both met here.</figcaption></figure>
+<h2>The system</h2>
+<table><tr><th>Never changes</th><th>Changes per feature</th></tr>
+<tr><td>Round glasses (always on), stout belly, freckles, one fang, cream mane, horns, wings, tail, sage-green scales, blue denim</td><td>1. a top layer · 2. one head piece, each a different shape and colour so it reads at 96 px · 3. one hand prop, each a different kind of object. No orange on clothes: orange means "lit".</td></tr></table>
+<h2>Per feature</h2>
+<table><tr><th>Feature</th><th>Head piece</th><th>Prop</th><th>What it says</th></tr>
+<tr><td>Everyday (home)</td><td>pencil behind the horn</td><td>coiled patch cable</td><td>the approved cardigan and overalls: the board's own look</td></tr>
+<tr><td>say-it-once</td><td>navy beanie</td><td>red string bow on a raised finger</td><td>"I'll remember what we agreed"</td></tr>
+<tr><td>onsamepage</td><td>over-ear headset with mic</td><td>one page, two matching speech bubbles</td><td>clear replies, literally the same page</td></tr>
+<tr><td>unfold</td><td>denim cap</td><td>card-file box of index cards</td><td>a knowledge bank of notes</td></tr>
+<tr><td>truescribe</td><td>bucket hat, pen in the band</td><td>fountain pen held like a baton</td><td>writing to a standard</td></tr>
+<tr><td>Builder (not built yet)</td><td>safety goggles up, above his glasses</td><td>tape measure</td><td>"we'll build it"</td></tr></table>
+<h2>How it got here</h2>
+<div class="grid">
+<figure><img src="../../../assets/patch/wardrobe/wardrobe-v1.jpg" alt="Round 1 outfits"><figcaption><span class="tag">ROUND 1 · REJECTED</span><br>He drifted: slimmer, no glasses, younger. Head pieces repeated.</figcaption></figure>
+<figure><img src="../../../assets/patch/wardrobe/wardrobe-v2.jpg" alt="Round 2 outfits"><figcaption><span class="tag">ROUND 2</span><br>Character right again; four props were paper cards; the cardigan was gone.</figcaption></figure>
+<figure><img src="../../../assets/patch/wardrobe/wardrobe-v3.jpg" alt="Round 3 outfits"><figcaption><span class="tag">ROUND 3</span><br>Distinct props and heads (<a href="../../../assets/patch/wardrobe/heads-96.jpg">heads at 96 px</a>); home look lost the overalls; onsamepage read as a call centre.</figcaption></figure>
+</div>
+<h2>Before it can move</h2>
+<p class="l">This is the concept. To animate it and swap outfits live, Patch is redrawn as separate layers (body, head, glasses, arms, wings, tail, cable) with anchor points, a draw order and the wing openings, and each outfit piece drawn to fit them. Round 2's <a href="../../../assets/patch/wardrobe/layers.jpg">layer sheet</a> is the first sketch of that.</p>
+</main></body></html>

@@ -1,0 +1,28 @@
+Redraw plugboard mascot Patch's wardrobe, round 3. Look first at /private/tmp/claude-501/-Users-apple-personal-plugboard/49446077-a426-4057-b0ed-7899a967fb7f/scratchpad/proof/wardrobe2/wardrobe-v2.png (round 2: the
+character is right now, keep him exactly so), the approved base /private/tmp/claude-501/-Users-apple-personal-plugboard/49446077-a426-4057-b0ed-7899a967fb7f/scratchpad/proof/turn/turnaround.png and /private/tmp/claude-501/-Users-apple-personal-plugboard/49446077-a426-4057-b0ed-7899a967fb7f/scratchpad/proof/colour/colour-2-paper.png.
+
+IDENTITY (never changes): round wire glasses always on; stout round belly; freckles; one fang; cream mane and beard;
+same horns, wings, tail, height. The SAME blue denim trousers with rolled cuffs in every outfit (fixed base layer).
+Orange #d77757 is reserved for the lit jack: no orange, and nothing close to orange (no tan/peach) on any clothing.
+
+A reviewer found: four of six props were paper cards and blurred together; say-it-once's open book read as reading;
+the everyday look dropped the approved cardigan; the beanie merged with his green skin; the cream cap merged with
+his mane; builder's bib apron replaced the denim. Fix all of it. Each outfit = top layer + ONE head piece (distinct
+silhouette AND a colour that contrasts with green skin and cream mane) + ONE big hand prop, and no two props may be
+the same kind of object:
+1. EVERYDAY: the approved mustard cable-knit cardigan over a plain tee, with the denim; head: the pencil behind the
+   horn drawn bold; prop: a coiled patch cable with its plug.
+2. SAY-IT-ONCE: soft overshirt; head: a navy knit beanie; prop: a raised claw with a big red string bow tied round one
+   finger (the "remember this" sign). No book.
+3. ONSAMEPAGE: zip hoodie; head: a LARGE over-ear headset with a clear boom mic in a dark colour; prop: a smartphone
+   held up with one chat bubble on its screen.
+4. UNFOLD: a modern quilted gilet over a tee; head: a dark denim-blue cap; prop: a small wooden card-file box with
+   index cards fanning up out of it (a knowledge bank).
+5. TRUESCRIBE: crisp shirt with rolled sleeves; head: a bucket hat with the fountain pen tucked in its band; prop: a
+   big fountain pen held like a conductor's baton, a small ink line trailing from its nib.
+6. BUILDER: dark brown work jacket and a short waist tool apron over the denim (not a bib); head: safety goggles
+   pushed up on the forehead above his glasses; prop: a tape measure pulled out.
+Same front pose and scale, raw pencil with soft daylight colour on cream #f4efe6, handwritten label under each.
+Make wardrobe-v3.png (about 1792x1024). Also make heads-96.png: the six heads only, each drawn small (as if 96 px
+wide) in a row, to prove each head piece reads at small size. Write WARDROBE3.txt, one line per outfit.
+Use your image-generation tool. Write only in this folder. Then stop.

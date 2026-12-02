@@ -1,0 +1,8 @@
+frame-1-listen.png
+frame-2-think.png
+frame-3-idea.png
+frame-3b-turn.png
+frame-4-reach.png
+frame-5-plug.png
+frame-5b-settle.png
+frame-6-proud.png

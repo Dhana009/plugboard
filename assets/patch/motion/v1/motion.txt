@@ -1,0 +1,8 @@
+Patch — “Found it”
+
+frame-1-listen.png   550 ms   Warm attention. He leans in and gives the visitor a moment to finish.
+frame-2-think.png    720 ms   Gentle concentration. His eyes wander up as he works it out.
+frame-3-idea.png     280 ms   Quiet delight. The answer clicks and his wings perk up.
+frame-4-reach.png    220 ms   Calm purpose. He knows which jack he wants.
+frame-5-plug.png     320 ms   Satisfying confirmation. The plug seats and the middle jack lights up.
+frame-6-proud.png   1050 ms   Warm, understated pride. He meets the visitor’s eyes again and holds the thumbs-up.

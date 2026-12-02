@@ -44,17 +44,24 @@ buttons and orange links all go soft. Fixed with four rules, shown on
 3. Small orange text is the deeper #a84a1a (5.0:1), only for links and labels about the lit feature.
 4. The page is warm cream #f4efe6, not white; body text is ink (13:1).
 
+The storybook headline font is Alegreya, not Fraunces. Fraunces is common on AI-made sites, so three less common
+soft serifs were set in its place on [serif-options.html](../design/board/serif-options.html). A second reviewer, who
+had made none of them, scored them on storybook feel, distinctness, legibility, pairing and fit for a grandpa guide:
+Alegreya 22/25, Young Serif 20, Fraunces 18, Bree Serif 15. Alegreya reads as a wise, kind storyteller, ships full
+weights and italics for small labels, and stays clearly apart from Caveat. Body text stays Nunito Sans.
+
 ### Consequences
 
 * Good, because orange means one thing, "lit", so the eye goes to the answer
 * Good, because every text and button passes AA
-* Bad, because Fraunces is a common font on AI-made sites (the design checker flags it); 2-3 less common soft serifs
-  will be shown in its role before the page is built for real
+* Bad, because Alegreya has a calligraphic edge that is slightly less round than Fraunces, so the page leans "wise"
+  more than "cuddly"; Patch's drawing and Caveat bubbles carry the softness
 
 ### Confirmation
 
 [docs/design/board/direction.html](../design/board/direction.html) holds the options and scores;
-[jack-fix.html](../design/board/jack-fix.html) shows the before and after with each contrast ratio.
+[jack-fix.html](../design/board/jack-fix.html) shows the before and after with each contrast ratio;
+[serif-options.html](../design/board/serif-options.html) shows the four headline fonts side by side.
 
 ## Pros and Cons of the Options
 
@@ -76,7 +83,7 @@ buttons and orange links all go soft. Fixed with four rules, shown on
 ### Storybook type
 
 * Good, because a warm, readable serif matches the picture-book grandpa (18/20)
-* Bad, because Fraunces is widely used
+* Bad, because Fraunces is widely used; replaced by Alegreya (see Decision Outcome)
 
 ### Switchboard labels type
 

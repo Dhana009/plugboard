@@ -1,0 +1,22 @@
+Continue the RAW motion keyframes of Patch, plugboard's grandpa dragon mascot. The existing six frames are in
+/private/tmp/claude-501/-Users-apple-personal-plugboard/49446077-a426-4057-b0ed-7899a967fb7f/scratchpad/proof/motion/ (frame-1-listen.png … frame-6-proud.png); look at all of them first. Keep EXACTLY the same character,
+camera, scale, page position, feet position, tail and the 3-jack panel on its stand, same pencil-and-soft-colour style
+on cream paper, each image about 1024x1024, so frames line up as a flipbook.
+
+A motion reviewer asked for these changes. Make these images in this folder:
+1. frame-1-listen.png (REDRAW): he leans in slightly toward the viewer with a clear head tilt (one side), eyes on the
+   viewer, cable loosely in one hand. Must look clearly different from the idea frame.
+2. frame-3-idea.png (REDRAW): head lifted, eyes wide, small smile starting, wings clearly raised higher than in
+   frame 1, facing front.
+3. frame-3b-turn.png (NEW, between idea and reach): body half-turned toward the panel, head already turned to it,
+   plug lifted to hip height, cable trailing.
+4. frame-5-plug.png (REDRAW of the existing frame 5 pose): plug pushed into the middle jack, but with NO orange at all
+   anywhere (the glow will be added in code); tiny ink spark lines are fine.
+5. frame-5b-settle.png (NEW, between plug and proud): hand coming off the plug, the cable swinging down into the short
+   curl of frame 6, head starting to turn back toward the viewer. No orange.
+6. frame-6-proud.png (REDRAW of the existing frame 6 pose): same proud thumbs-up, NO orange on the jack; the cable in
+   the same short curl as frame 5b ends.
+Frames 2 (think) and 4 (reach) stay as they are; copy them here unchanged as frame-2-think.png and frame-4-reach.png.
+
+No orange anywhere in any frame. Write MOTION2.txt listing the 8 frames in order. Use your image-generation tool.
+Write only in this folder. Then stop.
