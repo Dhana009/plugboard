@@ -1439,73 +1439,96 @@ function drawChannel($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime, lo
 }
 
 /**
- * One feature setting as a quick-settings row: on/off and up to three choices as one-press buttons (Off before On),
- * more choices as one button that steps, a number as − and +, text as its value (secrets masked) with where to change
- * it, a locked row as its value with who set it. Its description, dim, under it.
+ * One feature setting, laid out so it reads without guessing (DJ, 2026-12-02: cut labels like "Compact and re…" say
+ * nothing): its whole name on the left (two lines at most), its control on the right, and its whole description dim
+ * under it (three lines at most). On/off and up to three choices are one-press buttons (Off before On), more choices
+ * one button that steps with the choices listed under it, a number − and +, text its value (secrets masked) with
+ * where to change it, a locked row its value with who set it.
  */
 function drawSetting($: EngineInterface, e: RenderInput<'Pane'>, look: Look, setting: FeatureSetting): RenderElement {
   const { Box, Button, Text } = $.ui.resolve(e)
   const key = `cfg-${setting.key}`
-  const label = (
-    <Box width={LABEL_COLUMNS} flexShrink={0} overflow="hidden">
-      <Text dimColor wrap="truncate-end">
-        {fit(setting.label, LABEL_COLUMNS)}
-      </Text>
-    </Box>
-  )
-  const valueRow = (body: RenderElement): RenderElement => (
-    <Box key={`${key}-row`} flexDirection="row" columnGap={1} alignItems="center" minWidth={0}>
+  const width = look.columns
+  const chosen = (label: string): RenderElement => (
+    <Text bold color={CHOSEN_COLOR}>
       {label}
-      {body}
-    </Box>
+    </Text>
   )
-  const room = look.columns - LABEL_COLUMNS - 1
-  let row: RenderElement
+  const pick = (value: string, label: string, isOn: boolean, onPress: () => void): RenderElement => (
+    <Button key={`${key}-${value}`} label={label} dimColor={!isOn} variant={isOn && !look.isTerminal ? 'primary' : 'secondary'} onPress={() => {
+      if (!isOn) onPress()
+    }}>
+      {isOn ? chosen(label) : label}
+    </Button>
+  )
+  let control: RenderElement | null = null
+  let controlCells = 0
+  let note = ''
   if (setting.isLocked) {
-    row = valueRow(look.line(`${shownValue(setting)} · set by your admin`, room, { dimColor: true }))
+    note = `${shownValue(setting)} · set by your admin`
   } else if (setting.kind === 'boolean') {
-    row = segmented($, e, look, {
-      key,
-      label: setting.label,
-      values: [
-        { value: 'off', label: 'Off' },
-        { value: 'on', label: 'On' },
-      ],
-      current: setting.value === true ? 'on' : 'off',
-      onPick: value => setFeature($, setting, () => value === 'on'),
-    })
-  } else if (setting.kind === 'choice' && setting.options.length <= MAX_CHOICE_BUTTONS) {
-    row = segmented($, e, look, {
-      key,
-      label: setting.label,
-      values: setting.options.map(option => ({ value: option, label: option })),
-      current: String(setting.value),
-      onPick: value => setFeature($, setting, () => value),
-    })
-  } else if (setting.kind === 'choice') {
-    row = valueRow(
-      <Box flexShrink={0}>
-        <Button key={`${key}-next`} label={`${fit(String(setting.value), look.columns - LABEL_COLUMNS - 8)} ▸`} variant="primary" onPress={() => void setFeature($, setting, current => nextChoice(current))} />
-      </Box>,
+    const isOn = setting.value === true
+    controlCells = 15
+    control = (
+      <Box flexDirection="row" columnGap={1} flexShrink={0}>
+        {pick('off', 'Off', !isOn, () => void setFeature($, setting, () => false))}
+        {pick('on', 'On', isOn, () => void setFeature($, setting, () => true))}
+      </Box>
     )
+  } else if (setting.kind === 'choice' && setting.options.length <= MAX_CHOICE_BUTTONS) {
+    controlCells = setting.options.reduce((sum, option) => sum + option.length + 5, 0)
+    control = (
+      <Box flexDirection="row" columnGap={1} flexShrink={0} flexWrap="wrap">
+        {setting.options.map(option => pick(option, option, String(setting.value) === option, () => void setFeature($, setting, () => option)))}
+      </Box>
+    )
+  } else if (setting.kind === 'choice') {
+    const label = `${fit(String(setting.value), Math.max(4, width - 12))} ▸`
+    controlCells = [...label].length + 4
+    control = (
+      <Box flexShrink={0}>
+        <Button key={`${key}-next`} label={label} onPress={() => void setFeature($, setting, current => nextChoice(current))}>
+          {chosen(label)}
+        </Button>
+      </Box>
+    )
+    note = `Press to change: ${setting.options.join(' · ')}`
   } else if (setting.kind === 'number' && Number.isFinite(Number(setting.value))) {
-    const value = Number(setting.value)
-    row = valueRow(
+    controlCells = String(setting.value).length + 12
+    control = (
       <Box flexDirection="row" columnGap={1} flexShrink={0} alignItems="center">
         <Button key={`${key}-down`} label="−" onPress={() => void setFeature($, setting, current => Number(current.value) - 1)} />
-        <Text bold>{String(value)}</Text>
+        <Text bold color={CHOSEN_COLOR}>
+          {String(setting.value)}
+        </Text>
         <Button key={`${key}-up`} label="+" onPress={() => void setFeature($, setting, current => Number(current.value) + 1)} />
-      </Box>,
+      </Box>
     )
   } else {
-    row = valueRow(look.line(`${shownValue(setting)} · change it in /config`, room, { dimColor: true }))
+    note = `${shownValue(setting)} · change it in /config`
   }
+  // Too narrow for the name and the control side by side: the control goes on a row of its own.
+  const isStacked = control !== null && width - controlCells < 16
+  const nameRoom = control === null || isStacked ? width : width - controlCells - 1
+  const about = [setting.description, note].filter(part => part !== '').join(' ')
   return (
     <Box key={key} flexDirection="column" minWidth={0}>
-      {row}
-      {setting.description === '' ? null : (
-        <Box key={`${key}-about`} paddingLeft={LABEL_COLUMNS + 1} minWidth={0}>
-          {look.line(setting.description, room, { dimColor: true })}
+      <Box key={`${key}-row`} flexDirection="row" columnGap={1} alignItems="flex-start" minWidth={0}>
+        <Box flexGrow={1} flexShrink={1} minWidth={0}>
+          <Text wrap="wrap">{fit(setting.label, 2 * nameRoom - 2)}</Text>
+        </Box>
+        {isStacked ? null : control}
+      </Box>
+      {isStacked ? (
+        <Box key={`${key}-control`} flexDirection="row" minWidth={0}>
+          {control}
+        </Box>
+      ) : null}
+      {about === '' ? null : (
+        <Box key={`${key}-about`} minWidth={0}>
+          <Text dimColor wrap="wrap">
+            {fit(about, 3 * width - 6)}
+          </Text>
         </Box>
       )}
     </Box>
@@ -1631,7 +1654,11 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
                 <Button key={`feature-fold-${feature.plugin}`} label={isOpen ? 'Hide ▴' : 'Show ▾'} dimColor={!isOpen} onPress={() => void foldFeature($, feature.plugin)} />
               </Box>
             </Box>
-            {isOpen ? feature.settings.map(setting => drawSetting($, e, look, setting)) : null}
+            {isOpen ? (
+              <Box key={`feature-settings-${feature.plugin}`} flexDirection="column" rowGap={1} minWidth={0} marginTop={1}>
+                {feature.settings.map(setting => drawSetting($, e, look, setting))}
+              </Box>
+            ) : null}
           </Box>
         )
       })}

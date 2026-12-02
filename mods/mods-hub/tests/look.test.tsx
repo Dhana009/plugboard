@@ -565,3 +565,28 @@ test('a channel put aside while not set up comes back when it fails', () => {
   expect(needsYou({ ...base, channels: ch('unconfigured') }).shown).toEqual([])
   expect(needsYou({ ...base, channels: ch('error') }).shown.map(item => item.text)).toEqual(['WhatsApp has a problem.'])
 })
+
+test('a feature setting reads in full: its whole name, its control beside it, its whole description under it', { plugins: [probe] }, async ($, on) => {
+  const w = world(on)
+  const label = 'Compact and restart after the handoff'
+  const description = 'Once the handoff is written and the turn ends, the session compacts and starts again from the handoff, so nothing is lost.'
+  on('config.list', () => ({ value: [
+    { key: 'probe.compact', label, description, kind: 'boolean', value: true, provider: { plugin: 'probe', tier: 'local' }, isLocked: false },
+    { key: 'probe.mode', label: 'Permission mode after restart', description: 'The mode a restarted session opens in.', kind: 'choice', value: 'auto', options: ['auto', 'default', 'plan', 'acceptEdits'], provider: { plugin: 'probe', tier: 'local' }, isLocked: false },
+  ] }) as never)
+  on('config.set', ($$, e) => ({ value: e.value }) as never)
+  await start($)
+  await w.clock.settle()
+  await mods($, 'registerTab', { id: 'probe-tab', title: 'Probe' })
+  await w.clock.settle()
+  const ui = await $.ui.mount({ plugin: 'mods-hub', surface: 'terminal', component: 'Pane', requestId: 'claude-mods', props: pane(56, 80) })
+  await ui.press({ key: 'feature-fold-probe' })
+  // Never cut to "Compact and re…": the name and the description are whole, wrapping instead.
+  expect((await ui.find({ type: 'Text', text: label }))?.props).toMatchObject({ wrap: 'wrap' })
+  expect(await ui.find({ type: 'Text', text: description })).toBeDefined()
+  expect(JSON.stringify(await ui.drawn())).not.toContain('Compact and re…')
+  // A choice with many values says what it steps through.
+  expect(await ui.find({ type: 'Text', text: 'The mode a restarted session opens in. Press to change: auto · default · plan · acceptEdits' })).toBeDefined()
+  expect(chosen(await ui.find({ key: 'cfg-probe.compact-on' }))).toBe(true)
+  await ui.unmount()
+})

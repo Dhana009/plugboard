@@ -13,7 +13,7 @@
       "name": "mods-hub",
       "source": "./mods/mods-hub",
       "description": "The shared panel with tabs, events, notices and facts every plugged-in feature uses.",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "author": {
         "name": "Plagemes",
         "url": "https://github.com/plagemes"
