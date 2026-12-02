@@ -1,0 +1,53 @@
+1. Cartoon switchboard operator
+
+A veteran operator runs the plugboard desk and knows what every line does.
+They listen through the whole complaint, then say back what they heard in plain language. A caller who says “Claude keeps forgetting” hears “You want it to remember what you already agreed on.”
+They’re in their late fifties, sturdy, with rolled shirt sleeves and a moss-green cardigan over a cream shirt. Their signature prop is a padded headset with a little orange earpiece.
+The art style is a 1950s UPA flat cartoon, with expressive eyebrows and simple shapes.
+When they find the answer, one eyebrow lifts, they plug in the cord, and the jack glows warm orange. When nothing fits, they lift one earcup, lean in for one last detail, and say, “I’ll get that feature built.”
+The period clothes could make the desk feel like a historical exhibit.
+
+2. Neighborhood librarian
+
+A young librarian helps people find features by listening to how they describe the trouble.
+They ask for one example and use it to sort out what the person actually needs. A complaint about long replies might lead them to a feature that keeps answers brief by default.
+They’re in their early thirties, tall and lanky, in a plum vest, pale blue shirt and charcoal trousers. Their signature prop is a pocket-sized card file with faded orange tabs.
+The art style is watercolor picture-book illustration, with loose ink outlines and warm washes.
+When they find the answer, they pull a card halfway out, smile, and turn it around while the matching jack lights up. When nothing fits, they take out a blank card, check the wording with the visitor, and promise to get that feature built.
+The card file could make the site look as though it only catalogs features.
+
+3. Capybara repair technician
+
+A capybara in work overalls runs a small repair bench beside the board.
+They ask the visitor to describe the last time Claude did the frustrating thing, then show how the feature would help in that moment. Their unhurried manner makes it easy to admit when you’re unsure what went wrong.
+They’re a middle-aged adult, broad and low to the ground, in teal overalls over a cream work shirt, with sandy-brown fur. Their signature prop is a palm-sized cable tester with an orange indicator.
+The art style is rounded 3D character animation, with soft light and small changes in expression.
+When they find the answer, their ears perk, they seat the cable with both paws, and the jack lights up. When nothing fits, they set the tester down, turn fully toward the visitor, and say, “I’ll get a feature built for that.”
+A very sleepy expression could make their calm read as indifference.
+
+4. Retired dragon foreman
+
+An older dragon who used to run a workshop now takes requests at the plugboard.
+They know which features can do the job and explain what each will change in an ordinary Claude Code session. When a feature is missing, the promise to get it built feels like something a former foreman can follow through on.
+They’re retirement age, squat and broad, with faded terracotta scales, stubby wings and a dark denim apron. Their signature prop is a red-orange carpenter’s pencil tucked behind one horn.
+The art style is clay stop-motion, with visible fingerprints and expressive hands.
+When they find the answer, they give a small, satisfied nod and brace the board with their tail as they plug in the cable. When nothing fits, they pull down the pencil, write down what the feature needs to do, and tell the visitor they’ll get it built.
+A dragon’s size and teeth could make a first-time visitor hesitate to approach the desk.
+
+5. Alien interpreter
+
+A small alien translates everyday frustrations into requests the plugboard can act on.
+They ask what the person wanted Claude to do differently and repeat the answer in a short sentence the person can correct. They treat a vague complaint as a perfectly good place to start.
+They’re a young adult, pear-shaped, with long forearms, lilac skin and a navy dispatch jacket. Their signature prop is a small desk microphone with a warm orange recording light.
+The art style is felt-puppet television, with stitched seams and big, readable eye movements.
+When they find the answer, their two antennae straighten and they turn the board so the visitor can see the jack glow. When nothing fits, they tip the microphone toward the visitor for a final check, then say into it, “I’ll get that feature built.”
+The microphone could make people think they have to speak aloud to get help.
+
+6. Jumping spider line operator
+
+A jumping spider perches on the switchboard frame and connects visitors to the features they need.
+They stop moving to listen, then trace a single cable with a foreleg so the visitor can follow the choice. That one clear gesture makes a crowded board feel manageable.
+They’re an adult with a compact, round body, charcoal fur, a cream face and a rust-orange work vest. Their signature prop is a small brass cable clip worn at the shoulder.
+The art style is cut-paper animation, with textured shapes and big, expressive front eyes.
+When they find the answer, they brighten, make one short hop, and guide the plug home with their front legs. When nothing fits, they clip the loose cable to the rail, come back down to eye level, and promise to get a feature built for that problem.
+Even a gentle spider could put off visitors with arachnophobia.
