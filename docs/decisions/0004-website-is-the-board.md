@@ -96,4 +96,10 @@ and asked for five changes, all made in commit 6733eb2:
   prompt and the install lines work.
 
 Not part of this decision: Patch's final look and its animation (DJ: the character "should feel alive"; rounds are in
-[assets/patch/README.md](../../assets/patch/README.md)); they get their own decision.
+[assets/patch/README.md](../../assets/patch/README.md)); they get their own decisions:
+[0005](0005-patch-is-the-grandpa-dragon.md), [0007](0007-patch-wears-a-wardrobe-per-feature.md) and
+[0008](0008-patch-moves-as-layered-parts-in-remotion.md).
+
+DJ added two requirements for the board on 2026-12-02, after seeing the character signals: the page "should be more
+character-driven", with Patch leading rather than the page; and the plugboard itself, the plug and the wire "has to look
+good", a real thing rather than a diagram of one.

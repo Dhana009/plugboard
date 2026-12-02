@@ -41,6 +41,10 @@ on [docs/design/board/patch-types.html](../../docs/design/board/patch-types.html
    the flipbook gained a turn and a settle frame, calmer fades and a page-drawn glow (8 frames, about 4.8 s;
    round 1 kept in `motion/v1/`).
 
+DJ, 2026-12-02, on the whole set: "this is a good direction. I really liked it." Recorded as decisions 0007 (wardrobe)
+and 0008 (layered parts, animated with Remotion; wings that "feel like real air motion"). His two asks for the board
+(page more character-driven; the plugboard, plug and wire must look like a real, good-looking thing) are in decision 0004.
+
 Next: animation for real. Two ways to animate, kept open: (a) from the finished picture, short motion clips per
 state (image-to-video, then Remotion to loop and tidy) that keep the drawing's charm; (b) a layered redraw (movable
 parts, e.g. Rive or SVG) for full interactivity, checked side by side against the sketch so the charm survives.

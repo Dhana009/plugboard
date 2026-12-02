@@ -33,7 +33,8 @@ the moment Patch finds the answer stands out?
 
 Chosen option: workshop daylight + storybook type (Caveat only in Patch's speech bubbles) + calm and weighty motion,
 because each scored best on the purpose (18/20 each, from a reviewer who made none of them) and DJ agreed: "your
-recommendation is correct… T1, M1. Okay, cool, agreed", with the page on warm paper, "not white".
+recommendation is correct… T1, M1. Okay, cool, agreed" (T1 is the storybook type and M1 the calm and weighty motion,
+as labelled on [direction.html](../design/board/direction.html)), with the page on warm paper, "not white".
 
 The reviewer's biggest risk, measured: plugboard's orange on cream is only 2.75:1, so the "found it" moment, orange
 buttons and orange links all go soft. Fixed with four rules, shown on
