@@ -28,7 +28,9 @@ knows exactly where to send me", and so that he can be animated?
 * Grandpa dragon (a retired dragon foreman in a cardigan and reading glasses)
 * Jumping spider operator, peeking over the counter
 * Cartoon switchboard operator (a person)
-* Alien interpreter, capybara technician, neighbourhood librarian
+* Alien interpreter
+* Capybara repair technician
+* Neighbourhood librarian
 
 ## Decision Outcome
 
@@ -61,18 +63,30 @@ The design is version 1 (round, leaning in to listen), with its turnaround and f
 
 ### Jumping spider operator
 
-* Good, because the most at home on the board (perched on it, legs guiding cables)
-* Bad, because some visitors fear spiders; DJ: "a little disturbing", even after the legs were hidden
+* Good, because the most at home on the board (perched on it, legs guiding cables), and the take peeking over the
+  counter hid the legs: the reviewer wrote "the creepiness is gone" (26/30)
+* Bad, because DJ found the first spider sketch "a little disturbing", and some visitors fear any spider; the
+  over-the-counter take's own weakness is that it "may read as a generic fuzzball"
 
 ### Cartoon switchboard operator
 
 * Good, because "operator" reads at once
 * Bad, because the sly side-glance read as scheming; less distinct
 
-### The others
+### Alien interpreter
 
-* Bad, because each was weaker on a key signal: the librarian lost the board, the capybara faced away, the alien read as
-  a Muppet look-alike
+* Good, because it has the widest range of feeling and turns the board toward the visitor (23/30)
+* Bad, because it reads as a Muppet look-alike (S6 distinct 2)
+
+### Capybara repair technician
+
+* Good, because it is calm and reads well at 96px (S5 5)
+* Bad, because it faces the bench, not the visitor, and capybaras are an overused internet trend (22/30)
+
+### Neighbourhood librarian
+
+* Good, because she is warm and approachable (S4 4)
+* Bad, because the board is only background and she is lost at 96px (17/30)
 
 ## More Information
 
