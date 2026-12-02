@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plugboard: type and motion signals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito+Sans:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&family=Source+Serif+4:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1b1916;--panel:#221f1b;--edge:#34302a;--text:#efe9df;--muted:#b3aa9b;--lit:#d77757}
+*{box-sizing:border-box}body{margin:0;background:#12110f;color:var(--text);font:15px/1.55 system-ui,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:30px 24px 60px}h1{font-size:24px;margin:0 0 6px}h2{font-size:18px;margin:32px 0 10px}.l{color:var(--muted);max-width:82ch;margin:0 0 12px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}@media(max-width:980px){.three{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:18px}.tag{font:600 12px ui-monospace,Menlo,monospace;color:var(--lit);letter-spacing:.06em}
+.sample .h{font-size:30px;line-height:1.1;margin:8px 0}.sample .p{color:var(--muted);margin:0 0 10px}.sample .jacks{display:flex;gap:14px;margin:10px 0}.sample .jacks span{font-size:13px}
+.sample code{display:block;background:#12110f;border:1px solid var(--edge);border-radius:8px;padding:8px 10px;font-size:13px;margin-top:8px}
+.t1 .h{font-family:Fraunces,serif;font-weight:700}.t1 .p,.t1 .jacks{font-family:"Nunito Sans",sans-serif}.t1 code{font-family:"IBM Plex Mono",monospace}
+.t2 .h{font-family:"IBM Plex Sans",sans-serif;font-weight:600;letter-spacing:-.01em}.t2 .p{font-family:"IBM Plex Sans",sans-serif}.t2 .jacks{font-family:"IBM Plex Mono",monospace;text-transform:uppercase;font-size:12px}.t2 code{font-family:"IBM Plex Mono",monospace}
+.t3 .h{font-family:Caveat,cursive;font-size:40px}.t3 .p,.t3 .jacks{font-family:"Source Serif 4",serif}.t3 code{font-family:"IBM Plex Mono",monospace}
+.stage{position:relative;height:220px;background:var(--bg);border:1px solid var(--edge);border-radius:12px;overflow:hidden;margin:10px 0}
+.patch{position:absolute;left:18px;top:18px;width:92px;height:92px;border-radius:50%;background:#f4efe6 url(../../../assets/patch/grandpa/grandpa-1.jpg) 48% 18%/230% no-repeat;border:2px solid var(--edge)}
+.jack{position:absolute;right:46px;bottom:40px;width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 50% 45%,#0b0a09 45%,#3a352e 47%,#2b2723 70%);border:2px solid #4b453c}
+.lit{border-color:var(--lit)!important;box-shadow:0 0 0 5px rgba(215,119,87,.2)}
+svg.c{position:absolute;inset:0;width:100%;height:100%}svg.c path{fill:none;stroke:var(--lit);stroke-width:5;stroke-linecap:round}
+button{font:600 14px system-ui;border-radius:9px;border:1px solid var(--edge);background:#2a2622;color:var(--text);padding:7px 12px;cursor:pointer}
+/* M1 calm: one ease-out, a slow nod */
+.m1.go path{stroke-dasharray:420;stroke-dashoffset:420;animation:d1 .95s cubic-bezier(.2,.7,.1,1) forwards}.m1.go .jack{animation:lit1 .5s .9s ease-out forwards}.m1.go .patch{animation:nod1 1.4s .7s ease-in-out}
+@keyframes d1{to{stroke-dashoffset:0}}@keyframes lit1{to{border-color:#d77757;box-shadow:0 0 0 5px rgba(215,119,87,.2)}}@keyframes nod1{0%,100%{transform:rotate(0)}40%{transform:rotate(-4deg) translateY(2px)}}
+/* M2 springy: overshoot, a pop, a hop */
+.m2.go path{stroke-dasharray:420;stroke-dashoffset:420;animation:d1 .55s cubic-bezier(.34,1.56,.64,1) forwards}.m2.go .jack{animation:pop .45s .5s cubic-bezier(.34,1.8,.64,1) forwards}.m2.go .patch{animation:hop .6s .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes pop{0%{transform:scale(1)}60%{transform:scale(1.35);border-color:#d77757}100%{transform:scale(1);border-color:#d77757;box-shadow:0 0 0 5px rgba(215,119,87,.2)}}@keyframes hop{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px) rotate(3deg)}}
+/* M3 hand-drawn: stepped like a flipbook at 12 frames a second, lines that boil */
+.m3.go path{stroke-dasharray:420;stroke-dashoffset:420;animation:d1 1s steps(12) forwards,boil .25s steps(3) infinite}.m3.go .jack{animation:lit1 .3s 1s steps(3) forwards}.m3.go .patch{animation:nod3 1.2s .8s steps(6)}
+@keyframes boil{0%{transform:translate(0,0)}33%{transform:translate(.8px,-.6px)}66%{transform:translate(-.6px,.7px)}}@keyframes nod3{0%,100%{transform:rotate(0)}50%{transform:rotate(-5deg)}}
+@media (prefers-reduced-motion:reduce){.go *{animation:none!important}}
+</style></head><body><main>
+<h1>Type and motion: raw signals</h1>
+<p class="l">Three font pairings and three ways to move, each shown with the same words and the same moment: Patch plugs the cable into the lit jack. Raw on purpose: pick a direction, not a finished design.</p>
+
+<h2>Type: three pairings</h2>
+<div class="three">
+<div class="card sample t1"><div class="tag">T1 Storybook</div><div class="h">Tell me what's bugging you.</div><p class="p">I'll plug you into the feature that fixes it. Not built yet? I'll note it down and we'll build it.</p><div class="jacks"><span>Stops forgetting</span><span>Clear replies</span><span>Finds your notes</span></div><code>/plugin install say-it-once@say-it-once</code><p class="l" style="margin-top:10px">Fraunces (soft serif) + Nunito Sans<br>Warm and bookish, like a children’s picture book; matches the pencil grandpa.</p></div><div class="card sample t2"><div class="tag">T2 Switchboard labels</div><div class="h">Tell me what's bugging you.</div><p class="p">I'll plug you into the feature that fixes it. Not built yet? I'll note it down and we'll build it.</p><div class="jacks"><span>Stops forgetting</span><span>Clear replies</span><span>Finds your notes</span></div><code>/plugin install say-it-once@say-it-once</code><p class="l" style="margin-top:10px">IBM Plex Sans + IBM Plex Mono labels<br>Technical and tidy, like labels on a real exchange; plain but clear.</p></div><div class="card sample t3"><div class="tag">T3 Sketchbook</div><div class="h">Tell me what's bugging you.</div><p class="p">I'll plug you into the feature that fixes it. Not built yet? I'll note it down and we'll build it.</p><div class="jacks"><span>Stops forgetting</span><span>Clear replies</span><span>Finds your notes</span></div><code>/plugin install say-it-once@say-it-once</code><p class="l" style="margin-top:10px">Caveat (hand-lettered, for Patch) + Source Serif 4<br>Patch speaks in handwriting; everything else stays calm; matches the sketches most.</p></div>
+</div>
+
+<h2>Motion: three feels</h2>
+<div class="three">
+<div class="card"><div class="tag">M1 Calm and weighty</div><div class="stage m1" id="m1"><div class="patch" role="img" aria-label="Patch"></div><svg class="c" viewBox="0 0 380 220" preserveAspectRatio="none"><path d="M64 112 L64 150 C64 200 300 120 315 162"/></svg><div class="jack"></div></div><button data-m="m1">Play again</button><p class="l" style="margin-top:10px">One smooth ease, the cable settles, the jack warms up, Patch gives a slow nod. Trustworthy, grown-up.</p></div><div class="card"><div class="tag">M2 Springy and playful</div><div class="stage m2" id="m2"><div class="patch" role="img" aria-label="Patch"></div><svg class="c" viewBox="0 0 380 220" preserveAspectRatio="none"><path d="M64 112 L64 150 C64 200 300 120 315 162"/></svg><div class="jack"></div></div><button data-m="m2">Play again</button><p class="l" style="margin-top:10px">Overshoot and bounce: the plug snaps in, the jack pops, Patch does a little hop. Cute, energetic.</p></div><div class="card"><div class="tag">M3 Hand-drawn</div><div class="stage m3" id="m3"><div class="patch" role="img" aria-label="Patch"></div><svg class="c" viewBox="0 0 380 220" preserveAspectRatio="none"><path d="M64 112 L64 150 C64 200 300 120 315 162"/></svg><div class="jack"></div></div><button data-m="m3">Play again</button><p class="l" style="margin-top:10px">Stepped like a flipbook at 12 frames a second, lines that wobble: it moves like the pencil sketches. Charming, crafted.</p></div>
+</div>
+<p class="l" style="margin-top:14px">Patch here is the pencil sketch cut into a circle; the real motion will move his face (blink, nod, smile), not the picture.</p>
+</main>
+<script>
+const play = id => { const s = document.getElementById(id); s.classList.remove('go'); void s.offsetWidth; s.classList.add('go') }
+document.querySelectorAll('button[data-m]').forEach(b => b.addEventListener('click', () => play(b.dataset.m)))
+;['m1','m2','m3'].forEach((m, i) => setTimeout(() => play(m), 400 + i * 300))
+</script></body></html>
