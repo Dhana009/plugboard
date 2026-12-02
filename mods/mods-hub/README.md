@@ -4,17 +4,18 @@
 **Category:** Core · **Version:** 1.1.3
 
 ## What it does
-Adds `$.mods` to every mod: an event bus with typed standard events (`test.result`, `ci.result`, `cost.update`, `deploy.failed`, …), a blackboard of shared facts, and a notification router that knows whether you are here, idle or away, Silent, or inside your Night hours, and sends each notification to the terminal, your phone or your team's channel accordingly. It also opens one **Claude Mods** panel whose tabs other mods fill (Advisor, Router, Mission Control, Channels, …), with a Home tab for the global mode, channels, routing and the last notifications.
+Adds `$.mods` to every mod: an event bus with typed standard events (`test.result`, `ci.result`, `cost.update`, `deploy.failed`, …), a blackboard of shared facts, and a notification router that knows whether you are here, idle or away, Silent, or inside your Night hours, and sends each notification to the terminal, your phone or your team's channel accordingly. It also opens one **plugboard** panel whose tabs other mods fill (Advisor, Router, Mission Control, Channels, …), with a Home tab that says what needs you, the work, quick settings for you and for every plugged-in feature, and the last notifications. (Built on claude-mods by Plagemes; the Home redesign is plugboard's [decision 0003](../../docs/decisions/0003-hub-home-patch-at-the-desk.md).)
 
 Every mod keeps working without the hub; with it, they cooperate.
 
 ## Install
 ```
-/plugin install mods-hub --marketplace plagemes/claude-mods
+/plugin marketplace add Dhana009/plugboard
+/plugin install mods-hub@plugboard
 ```
 
 ## Usage
-- `/hub` opens the Claude Mods panel on Home: **Mode** (Interaction auto/on/off, Silent, Night with your quiet hours, I'm away / I'm back), **Channels** (each connector mod's status, on/off), **Routing** (where each level goes: terminal, when away, always, off), **Mods** (installed, on the bus, tabs) and **Recent** (notifications and every mod's toasts). Tabs are switched with `0`–`9`: the tab strip shows each tab with its digit (`0: Home`, `1: Advisor`, …).
+- `/hub` opens the plugboard panel on Home: what needs you (Patch's cards, each with its fix), the work line (Pause, Stop, Resume), **Quick settings** (You are, Questions, Silent, Night hours, and each plugged-in feature's own settings), **Recent** (notifications and every mod's toasts) and **More** (channels and where each level goes). Tabs are switched with `0`–`9`: the tab strip shows each tab with its digit (`0: Home`, `1: Advisor`, …).
 - `/hub status` prints the mode, channels and tabs.
 - `/hub silent [minutes|off]` holds every mod's toasts and sounds in Recent; `/hub night [on|off|22:00-07:00]`; `/hub away` / `/hub back`; `/hub interaction auto|on|off`; `/hub route error always`; `/hub tab <id>`; `/hub test [level]` sends a test notification and says where it went (`status`, `tab` and `test` do not end an away you set, so `/hub away` then `/hub test error` shows what reaches your phone).
 - `/hub stop`, `/hub pause`, `/hub resume` (add `all` for every session) stop, pause or resume the mods that work on their own (autopilot, and in the next wave task-queue, night-shift, workflows); a STOP from your phone does the same through whatsapp-bridge. While stopped or paused, Home shows who asked and a **Resume** button.
@@ -22,21 +23,21 @@ Every mod keeps working without the hub; with it, they cooperate.
 
 ### What you see
 
-**The frame.** Every tab of the Claude Mods panel shares one header: `▪▪▪ Claude Mods · Hub` (the Slot mark, the last tile lit; *Mods* in italic Ember), then the counts `165 mods · 25 tabs · 6 channels` and the mode as a pill (`● Here`, `◐ Idle`, `○ Away`, with `· Silent 12m` and `· Night` when they hold). The counts give way first on a narrow pane. Under it is the tab bar: `0: ▦ Home  1: ⋔ Router  2: ◔ Cost …`. Each tab carries its owner's category glyph in the terminal and its category icon on the desktop and the phone. The shown tab is drawn at full strength, the rest dim. Home and the first nine tabs are pinned with their digits `0`–`9`; the rest sit behind **More**: a menu on the desktop, a dim second row on the terminal (what fits, then `+N more ▾`), a `More ▾` fold on the phone. A registered tab opens under a title line (`⋔ Router by smart-router · full view: /router`). When its mod draws nothing there, the tab says so and names the command that opens it.
+**The frame.** Every tab shares one header: plugboard's mark and name (`○━● plugboard`) and the mode as a pill (`● Here`, `◐ Idle`, `○ Away`, with `· Silent 12m` and `· Night` when they hold). Under it is the tab bar: `0: ▦ Home  1: ⋔ Router  2: ◔ Cost …`. Each tab carries its owner's category glyph in the terminal and its category icon on the desktop and the phone. The shown tab is drawn at full strength, the rest dim. Home and the first nine tabs are pinned with their digits `0`–`9`; the rest sit behind **More**: a menu on the desktop, a dim second row on the terminal (what fits, then `+N more ▾`), a `More ▾` fold on the phone. A registered tab opens under a title line (`⋔ Router by smart-router · full view: /router`). When its mod draws nothing there, the tab says so and names the command that opens it.
 
-**Home.** It is a stack of cards, each opened by a small Ember kicker (`▪ MODE`, `▪ CHANNELS`, `▪ ROUTING`, `▪ MODS`, `▪ RECENT`):
-- **Mode** is segmented controls with a fixed label column: Presence `[ Here ] [ Away ]`, Interaction `[ Auto ] [ On ] [ Off ]`, Silent `[ Off ] [ On · 15m ]`, Night `[ Off ] [ On ] 22:00-07:00`. The current value is the primary.
-- **The control strip** is one line: `● Automatic work is running  [ Pause ] [ Stop ]`, or `⏸ Paused by you, at the terminal: … [ Resume ]`. Its height never changes.
-- **Channels** have a health dot (`●` connected, `◐` connecting, `○` disconnected, `◌` not set up; a filled SVG dot on the desktop), a short state (`Connected`, `Not set up`, `Error`, `Offline`), and an `[ On ] [ Off ]` switch drawn like the mode's segments. A channel that is not set up or failing shows its mod's hint dim under the row (two lines at most) and a **Set up** button: it opens that mod's tab in the panel, or, when the mod has none, unfolds the whole hint and where its options live.
-- **Routing** is one button per level that cycles terminal → when away → always → off.
-- **Mods** counts the installed Claude Mods, the enabled ones and those on the bus.
-- **Recent** is the activity feed, newest first, one line per row: the time (`now`, `4m`, `2h`), the level glyph in its colour, the mod's name as a fixed-width badge, the text cut to the line, and where it went (`→ phone`, `held for the morning`).
+**Home** ("Patch at the desk", [decision 0003](../../docs/decisions/0003-hub-home-patch-at-the-desk.md)), top to bottom:
+- **The problems line**: `All quiet.` or `⚠ 2 things need you.`, with `· 1 for later` and **Show all** when cards were put aside.
+- **The work line**: `● Automatic work is running  [ Pause ] [ Stop ]`, or `⏸ Paused by you, at the terminal: … [ Resume ]`. It never moves.
+- **Patch's cards**, one per thing that needs you, framed in its level's colour, errors first: an error or critical notice of the last hour (`ci-watch: CI failed`, with **Open** when its mod has a tab, else **Got it**), a switched-on channel that failed or is not set up (with **Set it up**: its mod's tab, or More with its hint unfolded). Each has **Later**. Two show; the rest wait behind `+N more [ Show ▾ ]`.
+- **Quick settings**: one-press rows with a fixed label column, Off before On: You are `[ Here ] [ Away ]`, Questions `[ Auto ] [ On ] [ Off ]` (may mods ask you by phone), Silent `[ Off ] [ On · 15m ]`, Night hours `[ Off ] [ On ] 22:00-07:00` (`· on now` inside them). Then every plugged-in feature (it said hello or owns a tab) with settings, folded under its name (`onsamepage · 3 settings [ Show ▾ ]`): its own `userConfig` fields as `/config` lists them, on/off as `[ Off ] [ On ]`, up to three choices as buttons, more as one button that steps, numbers as `− n +`, text as its value (a secret as `••• set`) with where to change it, a locked row read-only. Four features show, then `+N more features`. A feature's author adds nothing: the rows come from its plugin.json.
+- **Recent**: the activity feed, newest first, one line per row: the time (`now`, `4m`, `2h`), the level glyph in its colour, the mod's name as a fixed-width badge, the text cut to the line, and where it went (`→ phone`, `held for the morning`).
+- **More ▸**: **Channels** (a health dot, a short state, `[ Off ] [ On ]`, and for one not set up or failing its hint and **Set up**) and **Where notices go** (one button per level that cycles terminal → when away → always → off).
 
 Every row is a single line cut with an ellipsis to the pane's width on every surface (the hub cuts the text itself as well as asking the surface to), so nothing runs past the edge and new data never moves what is below it; only a channel's hint and the empty-state sentences wrap.
 
 **`/hub status`** prints the same in aligned rows:
 ```
-▪▪▪ Claude Mods · Hub
+○━● plugboard
 Mode      here · silent 15m · interaction auto
 Work      running
 Channels  ● desktop connected
