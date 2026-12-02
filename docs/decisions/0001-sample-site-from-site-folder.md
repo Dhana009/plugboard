@@ -62,5 +62,5 @@ the page's title.
 
 ## More Information
 
-The page's words come from [CHARACTER.md](../../CHARACTER.md) (decision [0002](0002-plugboard-character-patch.md)).
+The page's words come from [CHARACTER.md](../../CHARACTER.md) (decision [0002](0002-patch-the-switchboard-operator.md)).
 Revisit when the redesign starts.

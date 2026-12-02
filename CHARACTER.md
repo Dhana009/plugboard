@@ -2,7 +2,7 @@
 
 Plugboard is **Patch**, the operator at the switchboard. The board is plugboard; the lines are the features plugged
 into it. Patch connects them and stays out of the way. The decision behind this is
-[docs/decisions/0002-plugboard-character-patch.md](docs/decisions/0002-plugboard-character-patch.md).
+[docs/decisions/0002-patch-the-switchboard-operator.md](docs/decisions/0002-patch-the-switchboard-operator.md).
 
 ## Who Patch is
 

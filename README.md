@@ -34,7 +34,7 @@ Every claude-mods mod plugs in unchanged: the hub keeps its name `mods-hub` and 
 
 | Repository | What it adds |
 |---|---|
-| [plugboard-character](https://github.com/Dhana009/plugboard-character) | reply shapes, personas, depth and style of explaining, marks on replies |
+| [onsamepage](https://github.com/Dhana009/onsamepage) | you and Claude on the same page, every reply: reply shapes, personas, depth and style of explaining, marks on replies |
 
 ## Folders
 
