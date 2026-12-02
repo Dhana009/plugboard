@@ -3,14 +3,20 @@ import type { Engine, Plugin } from 'claude-code/testing'
 import type { On, RenderPropsOf } from 'claude-code'
 
 import { categoryOf, glyphOf } from '../hooks/icons'
-import { ago, badge, controlLine, feedRow, fit, headerCounts, modePill, statusReport, statusText, tabLayout } from '../hooks/look'
+import { ago, badge, controlLine, feedRow, fit, headerCounts, modePill, needsYou, problemsLine, statusReport, statusText, tabLayout } from '../hooks/look'
 import { DEFAULT_PREFS, deriveMode } from '../hooks/router'
-import type { ModsControl, ModsInstalled, ModsNotice } from '../types'
+import type { ModsChannel, ModsControl, ModsInstalled, ModsNotice } from '../types'
 
 const NOON = new Date(2026, 9, 7, 12, 0, 0).getTime()
 const HERE = deriveMode(DEFAULT_PREFS, 'here', NOON, 12 * 60)
 const EMPTY: ModsInstalled = { hello: [], plugins: [], listedAt: null }
 const STOP: ModsControl = { id: 'c1', action: 'stop', scope: 'all', reason: 'STOP from the phone', by: 'owner', session: 's', source: 'whatsapp-bridge', at: NOON }
+
+
+/** Home's More (channels, where notices go) is folded at first (docs/decisions/0003): open it when it is closed. */
+async function openMore(ui: { find: (query: { key: string }) => Promise<{ props: Record<string, unknown> } | undefined>; press: (query: { key: string }) => Promise<unknown> }) {
+  if ((await ui.find({ key: 'home-more' }))?.props.label === 'More ▸') await ui.press({ key: 'home-more' })
+}
 
 describe('look', () => {
   test('the mode pill: presence first, Silent and Night after it', () => {
@@ -184,7 +190,8 @@ for (const { surface, columns, label } of SURFACES) {
     expect((await ui.find({ key: 'interaction-off' }))?.props).toMatchObject({ variant: 'secondary', dimColor: true })
     expect((await ui.find({ key: 'presence-here' }))?.props).toMatchObject({ variant: 'primary' })
 
-    // Channels with a health dot; the feed row with its time, glyph and badge, one line each.
+    // Channels with a health dot (under Home's More); the feed row with its time, glyph and badge, one line each.
+    await openMore(ui)
     expect(await ui.find({ type: 'Text', text: 'WhatsApp' })).toBeDefined()
     const dot = JSON.stringify(await ui.find({ key: 'dot-phone' }))
     expect(dot).toContain(isTerminal ? '●' : '"alt":"connected"')
@@ -217,6 +224,7 @@ test('empty states: no channels, nothing in Recent, a tab whose owner draws noth
   await w.clock.settle()
   const ui = await $.ui.mount({ plugin: 'mods-hub', surface: 'desktop', component: 'Pane', requestId: 'claude-mods', props: pane(100) })
   expect(await ui.find({ type: 'Text', text: "Nothing yet. Notifications and other mods' toasts land here." })).toBeDefined()
+  await openMore(ui)
   expect(await ui.find({ type: 'Text', text: 'No channels yet: whatsapp-bridge, telegram-bridge, slack-bridge or desktop-notify reach you away from the terminal.' })).toBeDefined()
   await mods($, 'registerTab', { id: 'quiet', title: 'Quiet', command: 'quiet' })
   await w.clock.settle()
@@ -307,7 +315,8 @@ for (const { surface, columns, label } of WIDE) {
     // Every Box that grows into the rest of its row may shrink below its text (the desktop's flex needs minWidth 0).
     for (const box of elements.filter(el => el.type === 'Box' && el.props.flexGrow === 1)) expect(box.props.minWidth).toBe(0)
 
-    // Channels: a short state in the row, the hint dim and wrapping under it, a switch drawn like the mode's segments.
+    // Channels (under Home's More): a short state in the row, the hint dim and wrapping under it, a switch drawn like the mode's segments.
+    await openMore(ui)
     expect(await ui.find({ type: 'Text', text: 'Not set up' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^Error$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^Connected$/ })).toBeDefined()
@@ -353,8 +362,86 @@ for (const { surface, columns, label } of WIDE) {
     }
     // Set up of a channel whose owner has a tab opens that tab in the panel.
     await ui.press({ key: 'tab-home' })
+    await openMore(ui)
     await ui.press({ key: 'setup-slack' })
     expect(await ui.find({ type: 'Text', text: 'CHANNELS' })).toBeUndefined()
     await ui.unmount()
   })
 }
+
+// ── Home: Patch's cards, the problems line and More (docs/decisions/0003) ──────────────────────────
+
+describe('what needs you', () => {
+  const channel = (id: string, status: ModsChannel['status'], detail?: string): ModsChannel => ({ id, title: id, owner: `${id}-bridge`, audience: 'me', delivery: 'push', status, ...(detail === undefined ? {} : { detail }), at: NOON }) as ModsChannel
+  const error = (id: string, minutesAgo: number): ModsNotice => ({ id, level: 'error', title: `Broke ${id}`, source: 'ci-watch', at: NOON - minutesAgo * 60_000, targets: ['toast'], held: false })
+  const base = { isChannelOn: () => true, tabs: [], later: [], now: NOON }
+
+  test('errors of the last hour first, newest first; then failed channels, then channels to set up', () => {
+    const items = needsYou({ ...base, channels: [channel('mail', 'unconfigured'), channel('tg', 'error', 'Token refused'), channel('desk', 'connected')], inbox: [error('old', 61), error('a', 30), error('b', 5)] })
+    expect(items.map(item => item.key)).toEqual(['n:b', 'n:a', 'c:tg', 'c:mail'])
+    expect(items[2]).toMatchObject({ level: 'error', text: "tg has a problem.", detail: 'Token refused', fix: { label: 'Set it up', channelId: 'tg' } })
+    expect(items[3]).toMatchObject({ level: 'warning', text: "mail isn't set up.", detail: "So I can't reach you there when you're away." })
+    // An error with no tab of its source's has nothing to fix here: only Got it.
+    expect(items[0]?.fix).toBeNull()
+  })
+
+  test('a source with a tab gets Open; a switched-off channel and the cards put aside drop out', () => {
+    const tabs = [{ id: 'ci', title: 'CI', owner: 'ci-watch', order: 1 }]
+    const items = needsYou({ ...base, tabs, isChannelOn: id => id !== 'mail', later: ['c:tg'], channels: [channel('mail', 'unconfigured'), channel('tg', 'error')], inbox: [error('a', 1)] })
+    expect(items.map(item => item.key)).toEqual(['n:a'])
+    expect(items[0]?.fix).toEqual({ label: 'Open', tabId: 'ci' })
+  })
+
+  test('the problems line: all quiet, how many need you, and how many wait for later', () => {
+    expect(problemsLine(0, 0)).toEqual({ text: 'All quiet.', tone: 'success' })
+    expect(problemsLine(1, 0)).toEqual({ text: '⚠ 1 thing needs you.', tone: 'warning' })
+    expect(problemsLine(3, 2).text).toBe('⚠ 3 things need you. · 2 for later')
+    expect(problemsLine(0, 2).text).toBe('Nothing new. · 2 for later')
+  })
+})
+
+test('Home on the terminal: problems line, work line, two cards then more, Later and Show all, Set it up opens More', { plugins: [probe] }, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await w.clock.settle()
+  await mods($, 'registerChannel', { id: 'phone', title: 'WhatsApp', audience: 'me', delivery: 'push', status: 'unconfigured', detail: 'Scan the QR code to link your phone.' })
+  await mods($, 'registerChannel', { id: 'tg', title: 'Telegram', audience: 'me', delivery: 'push', status: 'error', detail: 'The bot token was refused.' })
+  await mods($, 'registerChannel', { id: 'desk', title: 'Desktop', audience: 'me', delivery: 'push', status: 'connected' })
+  await mods($, 'notify', { level: 'error', title: 'CI failed', body: 'acme/shop' })
+  await w.clock.settle()
+  const ui = await $.ui.mount({ plugin: 'mods-hub', surface: 'terminal', component: 'Pane', requestId: 'claude-mods', props: pane(56, 60) })
+
+  // The first two lines: what needs you, then the work with Pause and Stop.
+  expect(await ui.find({ type: 'Text', text: '⚠ 3 things need you.' })).toBeDefined()
+  expect(await ui.find({ key: 'control-pause' })).toBeDefined()
+  expect(await ui.find({ key: 'control-stop' })).toBeDefined()
+  // Two cards, errors first, each framed in its level's colour; the third waits behind Show.
+  expect((await ui.find({ key: 'card-c:tg' }))?.props).toMatchObject({ borderStyle: 'round', borderColor: 'error' })
+  expect(await ui.find({ type: 'Text', text: 'The bot token was refused.' })).toBeDefined()
+  expect(await ui.find({ key: 'card-c:phone' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '+1 more' })).toBeDefined()
+  await ui.press({ key: 'cards-all' })
+  expect(await ui.find({ key: 'card-c:phone' })).toBeDefined()
+  expect((await ui.find({ key: 'fix-c:phone' }))?.props).toMatchObject({ label: 'Set it up', variant: 'primary' })
+
+  // Later: the card leaves, the line counts it; Show all brings it back.
+  await ui.press({ key: 'later-c:tg' })
+  expect(await ui.find({ key: 'card-c:tg' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '⚠ 2 things need you. · 1 for later' })).toBeDefined()
+  await ui.press({ key: 'later-show' })
+  expect(await ui.find({ key: 'card-c:tg' })).toBeDefined()
+
+  // Quick settings stay one press each, Off before On.
+  expect(await ui.find({ type: 'Text', text: 'QUICK SETTINGS' })).toBeDefined()
+  expect((await ui.find({ key: 'interaction-auto' }))?.props).toMatchObject({ variant: 'primary' })
+
+  // Set it up for a channel whose owner has no tab: More opens with its hint unfolded.
+  expect(await ui.find({ type: 'Text', text: 'CHANNELS' })).toBeUndefined()
+  await ui.press({ key: 'fix-c:phone' })
+  expect(await ui.find({ type: 'Text', text: 'CHANNELS' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Its options: /plugin, then probe.' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'WHERE NOTICES GO' })).toBeDefined()
+  await ui.press({ key: 'home-more' })
+  expect(await ui.find({ type: 'Text', text: 'CHANNELS' })).toBeUndefined()
+  await ui.unmount()
+})

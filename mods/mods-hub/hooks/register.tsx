@@ -55,10 +55,11 @@ import {
   controlLine,
   feedRow,
   fit,
-  modCounts,
   modePill,
+  type NeedsYou,
   needsSetup,
-  plural,
+  needsYou,
+  problemsLine,
   statusReport,
   statusText,
   tabLayout,
@@ -1087,6 +1088,8 @@ const NARROW_COLUMNS = 64
 const CHANNEL_CONTROLS = 26
 /** The same without Set up: `[ On ] [ Off ]`. */
 const CHANNEL_SWITCH = 15
+/** Patch's cards shown before "+N more" (docs/decisions/0003). */
+const CARDS_SHOWN = 2
 /** The Select option that stands for "nothing picked" in the desktop's More menu. */
 const MORE_VALUE = '·more'
 
@@ -1326,8 +1329,8 @@ function drawChannel($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime, lo
           onPress={() => void setUpChannel($, channel.id, input.setupTab?.id)}
         />
       ) : null}
-      {switchButton('on')}
       {switchButton('off')}
+      {switchButton('on')}
     </Box>
   )
   return (
@@ -1367,32 +1370,63 @@ function drawChannel($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime, lo
   )
 }
 
+/**
+ * One of Patch's cards: what needs the person in one sentence, a dim detail of two lines at most, then its fix and
+ * Later (Got it, when there is nothing to fix here). Framed in the colour of its level (docs/decisions/0003).
+ */
+function drawCard($: EngineInterface, e: RenderInput<'Pane'>, look: Look, item: NeedsYou): RenderElement {
+  const { Box, Button, Text } = $.ui.resolve(e)
+  const tone: Tone = item.level === 'error' ? 'error' : 'warning'
+  const inner = Math.max(10, look.columns - 4)
+  return (
+    <Box key={`card-${item.key}`} flexDirection="column" borderStyle="round" borderColor={tone} paddingX={1} minWidth={0}>
+      <Text bold wrap="wrap">
+        <Text color={tone}>{item.level === 'error' ? '✗ ' : '◌ '}</Text>
+        {fit(item.text, 2 * inner - 2)}
+      </Text>
+      {item.detail === '' ? null : (
+        <Text dimColor wrap="wrap">
+          {fit(item.detail, 2 * inner - 2)}
+        </Text>
+      )}
+      <Box key={`card-actions-${item.key}`} flexDirection="row" columnGap={1} justifyContent="flex-end">
+        {item.fix === null ? null : (
+          <Button key={`fix-${item.key}`} label={item.fix.label} variant="primary" onPress={() => void fixFromCard($, item)} />
+        )}
+        <Button key={`later-${item.key}`} label={item.fix === null ? 'Got it' : 'Later'} dimColor onPress={() => void putAside($, item.key)} />
+      </Box>
+    </Box>
+  )
+}
+
 async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime, look: Look): Promise<RenderElement> {
   const { Box, Button, Text } = $.ui.resolve(e)
-  const [mode, prefs, channels, tabs, inbox, installed, control, view, now] = await Promise.all([
+  const [mode, prefs, channels, tabs, inbox, control, view, now] = await Promise.all([
     read($, modeAtom),
     read($, prefsAtom),
     read($, channelsAtom),
     read($, tabsAtom),
     read($, inboxAtom),
-    read($, installedAtom),
     read($, controlAtom),
     read($, viewAtom),
     $.clock.now(),
   ])
   const work = controlLine(control)
-  const counts = modCounts(installed)
   const width = look.columns
+  const later = view.later ?? []
+  const items = needsYou({ channels, isChannelOn: id => prefs.channels[id]?.isEnabled !== false, inbox, tabs, later, now })
+  const shown = view.isAllCards === true ? items : items.slice(0, CARDS_SHOWN)
+  const isMoreOpen = view.isHomeMoreOpen === true
   // The feed fills what is left of the pane; never fewer than three rows.
-  const room = Math.max(3, (e.props.scroll.bodyRows || 24) - 22 - channels.length * 2)
+  const room = Math.max(3, (e.props.scroll.bodyRows || 24) - 18 - shown.length * 4 - (isMoreOpen ? 6 + channels.length * 2 : 0))
   const badgeColumns = look.isNarrow ? 10 : BADGE_COLUMNS
 
   const modeCard = (
     <Box key="card-mode" flexDirection="column">
-      {look.kicker('Mode', describeMode(mode, now))}
+      {look.kicker('Quick settings')}
       {segmented($, e, look, {
         key: 'presence',
-        label: 'Presence',
+        label: 'You are',
         values: [
           { value: 'here', label: 'Here' },
           { value: 'away', label: 'Away' },
@@ -1402,7 +1436,8 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
       })}
       {segmented($, e, look, {
         key: 'interaction',
-        label: 'Interaction',
+        label: 'Questions',
+        aside: 'by phone',
         values: [
           { value: 'auto', label: 'Auto' },
           { value: 'on', label: 'On' },
@@ -1423,8 +1458,8 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
       })}
       {segmented($, e, look, {
         key: 'night',
-        label: 'Night',
-        aside: prefs.quietHours,
+        label: 'Night hours',
+        aside: `${prefs.quietHours}${mode.isNight ? ' · on now' : ''}`,
         values: [
           { value: 'off', label: 'Off' },
           { value: 'on', label: 'On' },
@@ -1475,26 +1510,11 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
 
   const routingCard = (
     <Box key="card-routing" flexDirection="column">
-      {look.kicker('Routing', 'where each level goes')}
+      {look.kicker('Where notices go', 'press one to change it')}
       <Box key="routes" flexDirection="row" flexWrap="wrap" columnGap={1}>
         {LEVELS.map(level => (
           <Button key={`route-${level}`} label={`${GLYPH[level]} ${level}: ${ROUTE_LABEL[prefs.routes[level]] ?? prefs.routes[level]}`} onPress={() => void cycleRoute($, rt, level)} />
         ))}
-      </Box>
-    </Box>
-  )
-
-  const modsCard = (
-    <Box key="card-mods" flexDirection="column">
-      {look.kicker('Mods')}
-      <Box flexDirection="row" minWidth={0}>
-        {look.line(
-          installed.listedAt === null && counts.onBus === 0
-            ? 'Listing the installed mods…'
-            : `${plural(counts.installed, 'Claude Mod')} installed${counts.isListed ? ` · ${counts.enabled} enabled` : ''} · ${counts.onBus} on the bus`,
-          width,
-          { dimColor: true },
-        )}
       </Box>
     </Box>
   )
@@ -1539,14 +1559,56 @@ async function drawHome($: EngineInterface, e: RenderInput<'Pane'>, rt: Runtime,
     </Box>
   )
 
+  const problems = problemsLine(items.length, later.length)
+  const problemsRow = (
+    <Box key="problems" flexDirection="row" columnGap={1} alignItems="center" minWidth={0}>
+      {look.line(problems.text, width - (later.length > 0 ? 12 : 0), { color: problems.tone, bold: true })}
+      {later.length > 0 ? (
+        <Box flexShrink={0}>
+          <Button key="later-show" label="Show all" dimColor onPress={() => void showLater($)} />
+        </Box>
+      ) : null}
+    </Box>
+  )
+
+  const cards =
+    items.length === 0 ? null : (
+      <Box key="cards" flexDirection="column" rowGap={look.isTerminal ? 0 : 1} minWidth={0}>
+        {shown.map(item => drawCard($, e, look, item))}
+        {items.length > shown.length || view.isAllCards === true ? (
+          <Box key="cards-more" flexDirection="row" columnGap={1} alignItems="center" minWidth={0}>
+            {look.line(view.isAllCards === true ? '' : `+${items.length - shown.length} more`, width - 12, { dimColor: true })}
+            <Box flexShrink={0}>
+              <Button key="cards-all" label={view.isAllCards === true ? 'Fewer ▴' : 'Show ▾'} dimColor onPress={() => void foldCards($, view.isAllCards !== true)} />
+            </Box>
+          </Box>
+        ) : null}
+      </Box>
+    )
+
+  const moreCard = (
+    <Box key="card-more" flexDirection="column" rowGap={1} minWidth={0}>
+      <Box key="more-row" flexDirection="row" columnGap={1} alignItems="center" minWidth={0}>
+        <Box flexShrink={0}>
+          <Button key="home-more" label={isMoreOpen ? 'Less ▴' : 'More ▸'} onPress={() => void foldHomeMore($, !isMoreOpen)} />
+        </Box>
+        {look.line(isMoreOpen ? '' : `channels ${channels.filter(channel => channel.status === 'connected').length}/${channels.length} · where notices go`, width - 12, { dimColor: true })}
+      </Box>
+      {isMoreOpen ? channelsCard : null}
+      {isMoreOpen ? routingCard : null}
+    </Box>
+  )
+
   return (
     <Box key="home" flexDirection="column" rowGap={1} minWidth={0}>
+      <Box key="top" flexDirection="column" minWidth={0}>
+        {problemsRow}
+        {controlStrip}
+      </Box>
+      {cards}
       {modeCard}
-      {controlStrip}
-      {channelsCard}
-      {routingCard}
-      {modsCard}
       {feedCard}
+      {moreCard}
     </Box>
   )
 }
@@ -1687,12 +1749,40 @@ async function cycleRoute($: EngineInterface, rt: Runtime, level: ModsLevel): Pr
 
 /** A tab press: show that tab, and fold the More row and any open channel help away. */
 async function showTabFromPanel($: EngineInterface, id: string): Promise<void> {
-  await $.state.set({ plugin: 'mods-hub', key: 'view' }, CLOSED_VIEW)
+  // The folds close; the cards put aside stay aside.
+  await update($, viewAtom, view => ({ ...CLOSED_VIEW, later: view.later ?? [] }))
   await $.state.set({ plugin: 'mods-hub', key: 'tab' }, id)
 }
 
 async function foldMore($: EngineInterface, isOpen: boolean): Promise<void> {
   await update($, viewAtom, view => ({ ...view, isMoreOpen: isOpen }))
+}
+
+async function foldHomeMore($: EngineInterface, isOpen: boolean): Promise<void> {
+  await update($, viewAtom, view => ({ ...view, isHomeMoreOpen: isOpen }))
+}
+
+async function foldCards($: EngineInterface, isAll: boolean): Promise<void> {
+  await update($, viewAtom, view => ({ ...view, isAllCards: isAll }))
+}
+
+/** Later and Got it: the card leaves the top and is counted on the problems line until Show all. */
+async function putAside($: EngineInterface, key: string): Promise<void> {
+  await update($, viewAtom, view => ({ ...view, later: [...(view.later ?? []).filter(one => one !== key), key] }))
+}
+
+async function showLater($: EngineInterface): Promise<void> {
+  await update($, viewAtom, view => ({ ...view, later: [] }))
+}
+
+/** A card's fix: a channel's Set up (its owner's tab, or its hint under More), or the source's tab. */
+async function fixFromCard($: EngineInterface, item: NeedsYou): Promise<void> {
+  if (item.fix?.channelId !== undefined) {
+    if (item.fix.tabId === undefined) await update($, viewAtom, view => ({ ...view, isHomeMoreOpen: true, openChannel: item.fix?.channelId ?? null }))
+    else await showTabFromPanel($, item.fix.tabId)
+    return
+  }
+  if (item.fix?.tabId !== undefined) await showTabFromPanel($, item.fix.tabId)
 }
 
 /** Set up: the channel owner's own tab when it has one, else the channel's whole hint unfolds (pressed again, folds). */

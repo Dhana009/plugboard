@@ -131,6 +131,12 @@ async function mods($: Engine, method: string, input: unknown = {}): Promise<{ v
 const hub = ($: Engine, args: string) =>
   $.command.run({ command: 'hub', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
 
+
+/** Home's More (channels, where notices go) is folded at first (docs/decisions/0003): open it when it is closed. */
+async function openMore(ui: { find: (query: { key: string }) => Promise<{ props: Record<string, unknown> } | undefined>; press: (query: { key: string }) => Promise<unknown> }) {
+  if ((await ui.find({ key: 'home-more' }))?.props.label === 'More ▸') await ui.press({ key: 'home-more' })
+}
+
 test('a mod publishes on the bus: subscribers see it, the hub stamps and keeps it, bad payloads are refused', { plugins: [probe] }, async ($, on) => {
   const w = world(on)
   await start($)
@@ -222,6 +228,7 @@ test('the shared panel: Home on every surface, a mod draws its own tab and keeps
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'mods-hub', surface, component: 'Pane', requestId: 'claude-mods', props: PANE })
+    await openMore(ui)
     expect(await ui.find({ type: 'Text', text: 'CHANNELS' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'WhatsApp' })).toBeDefined()
     expect(await ui.find({ key: 'tab-router' })).toBeDefined()
@@ -441,6 +448,7 @@ test('panel buttons flip when pressed after a tick; a bridge repeating its statu
     expect(prefs().presence).toBe('away')
     await press('presence-here')
     expect(prefs().presence).toBe('auto')
+    await openMore(ui)
     const isOn = prefs().channels?.phone?.isEnabled !== false
     await press(isOn ? 'channel-phone-off' : 'channel-phone-on')
     expect(prefs().channels?.phone?.isEnabled).toBe(!isOn)

@@ -64,7 +64,7 @@ for (const surface of SURFACES) {
     const ui = await mount($, surface)
     expect(await ui.find({ type: 'Text', text: 'plugboard' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '● Here' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: 'Listing the installed mods…' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'QUICK SETTINGS' })).toBeDefined()
     expect(await ui.find({ key: 'tab-home' })).toBeDefined()
     expect(engineNodes(await ui.drawn())).toBe(0)
     await ui.unmount()

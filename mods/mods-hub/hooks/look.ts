@@ -175,3 +175,69 @@ export function tabLayout<T extends { id: string; title: string }>(
   }
   return { pinned, overflow, shown, hidden: overflow.filter(tab => !shown.includes(tab)) }
 }
+
+
+// ── What needs the person (Patch's cards, docs/decisions/0003) ─────────────────────────────────────
+
+/** One thing that needs the person: Patch's sentence, a dim detail, and the fix (none: only "Got it"). */
+export type NeedsYou = {
+  key: string
+  level: 'error' | 'warning'
+  text: string
+  detail: string
+  fix: { label: string; channelId?: string; tabId?: string } | null
+}
+
+/** An error notice asks for the person for this long; after that it lives in Recent only. */
+export const NEEDS_YOU_WINDOW_MS = 60 * 60_000
+
+/**
+ * What needs the person, errors first (newest first), then channels to set up: an error or critical notice of the
+ * last hour, a switched-on channel that failed, a switched-on channel not set up. `later` holds the keys put aside.
+ */
+export function needsYou(input: {
+  channels: readonly ModsChannel[]
+  isChannelOn: (id: string) => boolean
+  inbox: readonly ModsNotice[]
+  tabs: readonly ModsTab[]
+  later: readonly string[]
+  now: number
+}): NeedsYou[] {
+  const tabOf = (owner: string): string | undefined => input.tabs.find(tab => tab.owner === owner)?.id
+  const errors: NeedsYou[] = input.inbox
+    .filter(notice => (notice.level === 'error' || notice.level === 'critical') && input.now - notice.at <= NEEDS_YOU_WINDOW_MS)
+    .sort((a, b) => b.at - a.at)
+    .map(notice => {
+      const tabId = tabOf(notice.source)
+      return {
+        key: `n:${notice.id}`,
+        level: 'error' as const,
+        text: `${notice.source}: ${notice.title}`,
+        detail: notice.body === undefined || notice.body === '' ? '' : notice.body.replace(/\s+/g, ' '),
+        fix: tabId === undefined ? null : { label: 'Open', tabId },
+      }
+    })
+  const channels: NeedsYou[] = input.channels
+    .filter(channel => needsSetup(channel.status) && input.isChannelOn(channel.id))
+    .sort((a, b) => (a.status === 'error' ? 0 : 1) - (b.status === 'error' ? 0 : 1))
+    .map(channel => ({
+      key: `c:${channel.id}`,
+      level: channel.status === 'error' ? ('error' as const) : ('warning' as const),
+      text: channel.status === 'error' ? `${channel.title} has a problem.` : `${channel.title} isn't set up.`,
+      detail:
+        channel.detail !== undefined && channel.detail !== ''
+          ? channel.detail.replace(/\s+/g, ' ')
+          : channel.status === 'error'
+            ? 'It stopped sending.'
+            : "So I can't reach you there when you're away.",
+      fix: { label: 'Set it up', channelId: channel.id, ...(tabOf(channel.owner) === undefined ? {} : { tabId: tabOf(channel.owner) }) },
+    }))
+  return [...errors, ...channels].filter(item => !input.later.includes(item.key))
+}
+
+/** The line under the tabs: "All quiet." or how many things need the person, with how many were put aside. */
+export function problemsLine(count: number, later: number): { text: string; tone: Tone } {
+  const aside = later === 0 ? '' : ` · ${later} for later`
+  if (count === 0) return { text: later === 0 ? 'All quiet.' : `Nothing new.${aside}`, tone: later === 0 ? 'success' : 'subtle' }
+  return { text: `⚠ ${plural(count, 'thing')} need${count === 1 ? 's' : ''} you.${aside}`, tone: 'warning' }
+}
