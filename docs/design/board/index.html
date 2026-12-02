@@ -42,6 +42,15 @@
   .jack.feature .hole { border-color: #6b5a4a; }
   .jack.feature .name { color: var(--text); }
   .jack.empty .name { color: var(--faint); font-style: italic; }
+  .jack .code { font: 12px var(--mono); color: var(--faint); margin-top: -6px; }
+  .jack { cursor: pointer; border-radius: 12px; }
+  .jack:hover .hole { border-color: #8a7660; }
+  .jack:hover { background: rgba(255,255,255,.03); }
+  .jack:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; }
+  .plughead { fill: var(--lit); }
+  .plughead.missing { fill: var(--chosen); }
+  .card .step { font: 700 12px var(--mono); color: var(--lit); margin-right: 6px; }
+  .box.second { border-style: dashed; }
   .jack.lit .hole { border-color: var(--lit); box-shadow: 0 0 0 4px rgba(215,119,87,.18), 0 0 22px var(--lit-glow); }
   .jack.lit .name { color: var(--lit); }
   .jack.empty.lit .hole { border-color: var(--chosen); box-shadow: 0 0 0 4px rgba(143,148,247,.2); }
@@ -82,7 +91,7 @@
       <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#b3aa9b" stroke-width="2.4" stroke-linecap="round"><path d="M10 28v-6a14 14 0 0 1 28 0v6"/><rect x="6" y="26" width="8" height="12" rx="3"/><rect x="34" y="26" width="8" height="12" rx="3"/><path d="M38 38c0 4-4 6-9 6"/><circle cx="26" cy="44" r="3" fill="#d77757" stroke="#d77757"/></svg>
     </div>
     <div>
-      <p class="say" id="say"><b>Patch:</b> Tell me what you need. I'll plug you into the feature that does it.</p>
+      <p class="say" id="say"><b>Patch:</b> Features for Claude Code. Tell me what's bugging you and I'll plug you into the one that fixes it.</p>
       <form id="ask">
         <label for="need" class="sr" style="position:absolute;left:-9999px">What do you need?</label>
         <input id="need" type="text" autocomplete="off" placeholder="e.g. Claude keeps forgetting what we agreed">
@@ -112,9 +121,14 @@
   // The jacks: one per feature, then free ones that wait for features not built yet.
   const jacks = [...data.features.map(f => ({ kind: 'feature', f })), ...Array.from({ length: EMPTY }, (_, i) => ({ kind: 'empty', i }))]
   board.innerHTML = jacks.map((j, i) => j.kind === 'feature'
-    ? `<li><button class="jack feature" data-i="${i}" title="${esc(j.f.line)}"><span class="hole" aria-hidden="true"></span><span class="name">${esc(j.f.name)}</span></button></li>`
-    : `<li><div class="jack empty" data-i="${i}"><span class="hole" aria-hidden="true"></span><span class="name">free jack</span></div></li>`).join('')
+    ? `<li><button class="jack feature" data-i="${i}" title="${esc(j.f.line)}"><span class="hole" aria-hidden="true"></span><span class="name">${esc(j.f.label)}</span><span class="code">${esc(j.f.name)}</span></button></li>`
+    : `<li><button class="jack empty" data-i="${i}"><span class="hole" aria-hidden="true"></span><span class="name">free jack</span><span class="code">ask for a feature</span></button></li>`).join('')
   board.querySelectorAll('.jack.feature').forEach(el => el.addEventListener('click', () => plug(jacks[+el.dataset.i].f, '', el)))
+  board.querySelectorAll('.jack.empty').forEach(el => el.addEventListener('click', () => {
+    light(el); cables.innerHTML = ''; card.className = 'card'
+    say.innerHTML = '<b>Patch:</b> A free jack. Tell me what you would plug in here, and I will turn it into a request.'
+    need.focus()
+  }))
 
   // Matching: the needs words a feature lists, against what the person typed.
   const words = s => s.toLowerCase().replace(/[^a-z0-9% ]/g, ' ').split(/\s+/).filter(w => w.length > 2)
@@ -123,62 +137,73 @@
     const scored = data.features.map(f => ({ f, score: f.needs.reduce((s, n) => s + (n.includes(' ') ? (t.includes(n) ? 3 : 0) : (ws.has(n) ? 2 : [...ws].some(w => w.startsWith(n) || n.startsWith(w)) ? 1 : 0)), 0) }))
     scored.sort((a, b) => b.score - a.score)
     // One loose word is not enough ("notes" alone is not "turn voice notes into tasks"): two words or a phrase.
-    return scored[0].score >= 3 ? scored[0].f : null
+    return { f: scored[0].score >= 3 ? scored[0].f : null, closest: scored[0].score >= 1 ? scored[0].f : null }
   }
 
   function cable(toEl, isMissing) {
     cables.innerHTML = ''
     // From the console's lower edge, under the question, so the cable never crosses what the person reads.
-    const s = stage.getBoundingClientRect(), from = need.getBoundingClientRect(), base = document.querySelector('.console').getBoundingClientRect(), to = toEl.querySelector('.hole').getBoundingClientRect()
-    const x1 = from.left - s.left + 24, y1 = base.bottom - s.top - 2, x2 = to.left - s.left + to.width / 2, y2 = to.top - s.top + to.height / 2
-    const sag = Math.max(60, Math.abs(x2 - x1) * .25)
+    // Patch holds the cable: it leaves the operator and ends in a plug in the jack.
+    const s = stage.getBoundingClientRect(), from = document.querySelector('.patch').getBoundingClientRect(), to = toEl.querySelector('.hole').getBoundingClientRect()
+    const x1 = from.left - s.left + from.width / 2, y1 = from.bottom - s.top - 4, x2 = to.left - s.left + to.width / 2, y2 = to.top - s.top + to.height / 2
+    // Straight down Patch's side of the console (no text there), then a curve into the jack.
+    const drop = document.querySelector('.console').getBoundingClientRect().bottom - s.top + 14
+    const sag = Math.max(50, (y2 - drop) * .6)
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-    p.setAttribute('d', `M${x1},${y1} C${x1},${y1 + sag} ${x2},${y2 - sag} ${x2},${y2}`)
+    p.setAttribute('d', 'M' + x1 + ',' + y1 + ' L' + x1 + ',' + drop + ' C' + x1 + ',' + (drop + sag) + ' ' + x2 + ',' + (y2 - sag) + ' ' + x2 + ',' + y2)
     p.setAttribute('class', 'cable draw' + (isMissing ? ' missing' : ''))
     cables.appendChild(p)
     p.style.setProperty('--len', p.getTotalLength())
+    const head = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+    head.setAttribute('cx', x2); head.setAttribute('cy', y2); head.setAttribute('r', 7)
+    head.setAttribute('class', 'plughead' + (isMissing ? ' missing' : ''))
+    cables.appendChild(head)
   }
 
   function light(el) { board.querySelectorAll('.jack').forEach(j => j.classList.toggle('lit', j === el)) }
 
   function plug(f, text, el) {
-    el = el || board.querySelector(`.jack.feature[data-i="${data.features.indexOf(f)}"]`)
+    el = el || board.querySelector('.jack.feature[data-i="' + data.features.indexOf(f) + '"]')
     light(el); cable(el, false)
-    say.innerHTML = `<b>Patch:</b> ${text ? 'Plugged in. ' : ''}That's <b>${esc(f.name)}</b>. ${esc(f.line)}`
-    const install = `/plugin marketplace add ${f.repo}\n/plugin install ${f.plugin}@${f.market}\n/reload-plugins`
-    const prompt = `Read https://github.com/${f.repo} (its README, docs/ and .claude-plugin/plugin.json). Then explain to me, in plain words: what ${f.name} does, how it is built, how it works, and how I would use it${text ? ' for this: "' + text + '"' : ''}.`
+    say.innerHTML = '<b>Patch:</b> ' + (text ? 'Found it. ' : '') + 'That\'s <b>' + esc(f.label) + '</b>: ' + esc(f.name) + '.'
+    const install = '/plugin marketplace add ' + f.repo + '\n/plugin install ' + f.plugin + '@' + f.market + '\n/reload-plugins'
+    const prompt = 'Read https://github.com/' + f.repo + ' (its README, docs/ and .claude-plugin/plugin.json). Then explain to me, in plain words: what ' + f.name + ' does, how it is built, how it works, and how I would use it' + (text ? ' for this: "' + text + '"' : '') + '.'
+    const installBox = f.isPrivate
+      ? '<div class="box"><h3><span class="step">1</span>Install</h3><p>Not public yet. Its install lines appear here when its repository opens.</p></div>'
+      : '<div class="box"><h3><span class="step">1</span>Install: paste into Claude Code</h3><pre>' + esc(install) + '</pre><button class="primary" data-copy="' + esc(install) + '" data-label="Copy install lines">Copy install lines</button></div>'
     card.className = 'card on'
-    card.innerHTML = `<h2>${esc(f.name)}</h2><p class="line">${esc(f.line)}</p><ul>${f.does.map(d => '<li>' + esc(d) + '</li>').join('')}</ul>
-      <div class="row">
-        <div class="box"><h3>Install</h3><pre>${esc(install)}</pre><button data-copy="${esc(install)}">Copy</button>${f.isPrivate ? '<p class="note">Not public yet: install opens when its repository does.</p>' : ''}</div>
-        <div class="box"><h3>Read it with your agent</h3><pre>${esc(prompt)}</pre><button data-copy="${esc(prompt)}">Copy prompt</button><p class="note">Paste it into Claude (or any agent) to learn how it's built and how to use it.</p></div>
-      </div>`
+    card.innerHTML = '<h2>' + esc(f.name) + '</h2><p class="line">' + esc(f.line) + '</p><ul>' + f.does.map(d => '<li>' + esc(d) + '</li>').join('') + '</ul>'
+      + '<div class="row">' + installBox
+      + '<div class="box second"><h3><span class="step">2</span>Want to understand it first? Ask your agent</h3><pre>' + esc(prompt) + '</pre><button data-copy="' + esc(prompt) + '" data-label="Copy prompt">Copy prompt</button><p class="note">Paste it into Claude, or any agent: it reads the repository and explains how it\'s built and how to use it.</p></div></div>'
     wireCopy()
+    card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' })
   }
 
-  function missing(text) {
+  function missing(text, closest) {
     const el = board.querySelector('.jack.empty')
     light(el); cable(el, true)
-    say.innerHTML = `<b>Patch:</b> Nothing on the board does that yet. Ask for it, and it gets built.`
-    const title = `Feature request: ${text}`
-    const body = `What I need:\n${text}\n\nWhy I need it (what happens today):\n\n\nAsked from the plugboard board.`
-    const url = `https://github.com/${data.repo}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}&labels=feature-request`
+    say.innerHTML = '<b>Patch:</b> Nothing on the board does that yet. Ask for it, and it gets built.'
+    const title = 'Feature request: ' + text
+    const body = 'What I need:\n' + text + '\n\nWhy I need it (what happens today):\n\n\nAsked from the plugboard board.'
+    const url = 'https://github.com/' + data.repo + '/issues/new?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body) + '&labels=feature-request'
     card.className = 'card on missing'
-    card.innerHTML = `<h2>Not built yet</h2><p class="line">"${esc(text)}"</p>
-      <div class="row"><div class="box"><h3>Request it</h3><p>Opens a ready-filled request on GitHub. Add one line on why you need it.</p><a class="button primary" href="${url}" target="_blank" rel="noopener">Request this feature</a></div></div>`
+    card.innerHTML = '<h2>Not built yet</h2><p class="line">"' + esc(text) + '"</p><div class="row">'
+      + (closest ? '<div class="box"><h3>Is this it?</h3><p>Closest on the board: <b>' + esc(closest.label) + '</b> (' + esc(closest.name) + '). ' + esc(closest.line) + '</p><button type="button" id="closest">Show me ' + esc(closest.name) + '</button></div>' : '')
+      + '<div class="box"><h3>Request it</h3><p>Opens a ready-filled request on GitHub (you need a GitHub account). Add one line on why you need it.</p><a class="button primary" href="' + url + '" target="_blank" rel="noopener">Request this feature</a></div></div>'
+    if (closest) document.getElementById('closest').addEventListener('click', () => plug(closest, text))
+    card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' })
   }
 
   function wireCopy() {
     card.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied' } catch { b.textContent = 'Select and copy' }
-      setTimeout(() => { b.textContent = b.textContent === 'Copied' ? (b.dataset.copy.startsWith('/plugin') ? 'Copy' : 'Copy prompt') : b.textContent }, 1600)
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied' } catch { b.textContent = 'Copy failed: select the text' }
+      setTimeout(() => { b.textContent = b.dataset.label }, 1800)
     }))
   }
-
   function ask(text) {
     text = text.trim(); if (!text) return
-    const f = match(text)
-    if (f) plug(f, text); else missing(text)
+    const { f, closest } = match(text)
+    if (f) plug(f, text); else missing(text, closest)
   }
   document.getElementById('ask').addEventListener('submit', e => { e.preventDefault(); ask(need.value) })
 
