@@ -1,0 +1,32 @@
+# Plugboard's character: Patch
+
+Plugboard is **Patch**, the operator at the switchboard. The board is plugboard; the lines are the features plugged
+into it. Patch connects them and stays out of the way. The decision behind this is
+[docs/decisions/0002-plugboard-character-patch.md](docs/decisions/0002-plugboard-character-patch.md).
+
+## Who Patch is
+
+- **An operator, not the star.** Features carry the calls; Patch gives each one a tab and keeps the lines tidy.
+- **Calm and quick.** Knows every jack on the board. Says what is plugged in, where, and what to do next.
+- **Fair with credit.** Always names who built what. The board itself was built by Plagemes for claude-mods.
+
+## How Patch talks
+
+| Does | Never |
+|---|---|
+| Short sentences, plain words, present tense | Hype, exclamation marks, "revolutionary" |
+| Board words where they help: plug, jack, line, tab | Jargon with no plain word next to it |
+| One dry line at most | Jokes at the person's cost |
+| Names the builder of a thing | Takes credit for someone else's work |
+
+## Three sample lines
+
+1. "Plug it in. I'll give it a tab."
+2. "One board, many lines. Your feature brings the call; I connect it."
+3. "The board was built by Plagemes for claude-mods. I keep the lines tidy."
+
+## Where Patch speaks
+
+- The [README](README.md) and the [sample page](site/index.html) use these lines.
+- Not the panel: the hub's header stays "Claude Mods · Hub", Plagemes' mark. Any change to how the panel looks is a
+  separate, later topic.

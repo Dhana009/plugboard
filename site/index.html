@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plugboard: the base Claude Code features plug into</title>
+<meta name="description" content="One panel with tabs, and a contract any Claude Code feature uses to show its tab, share facts and send notices. Built on claude-mods by Plagemes.">
+<style>
+  :root {
+    --board: #15130f; --panel: #1d1a15; --line: #2e2921; --text: #ece6da; --muted: #a89f8f;
+    --brass: #d4a14a; --cable-a: #c9583c; --cable-b: #4f8fbf; --cable-c: #6aa36a;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--board); color: var(--text); font: 17px/1.6 var(--sans); }
+  a { color: var(--brass); }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 72px 0 40px; border-bottom: 1px solid var(--line); }
+  .jacks { display: flex; gap: 10px; margin-bottom: 28px; }
+  .jack { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f1cf8a, var(--brass) 45%, #6b4f1f); }
+  .jack.a { box-shadow: 0 0 0 3px var(--cable-a); }
+  .jack.b { box-shadow: 0 0 0 3px var(--cable-b); }
+  .jack.c { box-shadow: 0 0 0 3px var(--cable-c); }
+  h1 { font-size: clamp(2.4rem, 6vw, 3.6rem); line-height: 1.05; margin: 0 0 12px; letter-spacing: -0.02em; }
+  .lede { font-size: 1.25rem; color: var(--muted); margin: 0 0 28px; max-width: 36em; }
+  .patch { border-left: 3px solid var(--brass); padding: 4px 0 4px 16px; margin: 0 0 28px; font-style: italic; }
+  .patch b { font-style: normal; color: var(--brass); font-weight: 600; }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; overflow-x: auto; font: 15px/1.6 var(--mono); margin: 0 0 8px; }
+  code { font-family: var(--mono); font-size: 0.92em; }
+  .small { color: var(--muted); font-size: 0.92rem; }
+  section { padding: 48px 0; border-bottom: 1px solid var(--line); }
+  h2 { font-size: 1.5rem; margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 0.9rem; }
+  .credit { background: var(--panel); border: 1px solid var(--brass); border-radius: 8px; padding: 22px; }
+  .credit p { margin: 0 0 10px; }
+  footer { padding: 32px 0 56px; color: var(--muted); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="jacks" aria-hidden="true"><span class="jack a"></span><span class="jack"></span><span class="jack b"></span><span class="jack"></span><span class="jack c"></span></div>
+    <h1>plugboard</h1>
+    <p class="lede">The base that Claude Code features plug into. Install it once: you get one panel with tabs, and a contract any feature uses to show its tab, share facts and send notices.</p>
+    <p class="patch"><b>Patch:</b> "Plug it in. I'll give it a tab."</p>
+    <pre><code>/plugin marketplace add Dhana009/plugboard
+/plugin install mods-hub@plugboard</code></pre>
+    <p class="small">Then <code>/reload-plugins</code>, and <code>/hub</code> opens the panel. Needs Claude Code 2.1.292 or later.</p>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="wrap">
+      <h2>What you get</h2>
+      <div class="grid">
+        <div class="card"><h3>One panel, many tabs</h3><p><code>/hub</code> opens a side panel. Each plugged-in feature gets its own tab there.</p></div>
+        <div class="card"><h3>A contract</h3><p><code>$.mods</code> lets features register a tab, publish events, share facts and send notices.</p></div>
+        <div class="card"><h3>Works alone too</h3><p>Every feature still works with no plugboard installed. With it, they share one screen.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Plug a feature in</h2>
+      <p class="patch"><b>Patch:</b> "One board, many lines. Your feature brings the call; I connect it."</p>
+      <p>A feature is an ordinary Claude Code mod in its own repository. It follows the <a href="https://github.com/Dhana009/plugboard/blob/main/docs/MOD_CONTRACT.md">mod contract</a>, then copies in the client code:</p>
+      <pre><code>node scripts/sync-shared.mjs add &lt;your-mod&gt; hub-client render-safe</code></pre>
+      <p class="small">Every claude-mods mod plugs in unchanged: the hub keeps its name <code>mods-hub</code> and its noun <code>$.mods</code>.</p>
+      <table>
+        <thead><tr><th>Feature repository</th><th>What it adds</th></tr></thead>
+        <tbody><tr><td><a href="https://github.com/Dhana009/plugboard-character">plugboard-character</a></td><td>reply shapes, personas, depth and style of explaining, marks on replies</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Built on claude-mods</h2>
+      <div class="credit">
+        <p class="patch" style="margin-bottom:14px"><b>Patch:</b> "The board was built by Plagemes for claude-mods. I keep the lines tidy."</p>
+        <p>The hub, its contract, its checks and its design are the work of <a href="https://github.com/plagemes">Plagemes</a> and contributors, in <a href="https://github.com/Plagemes/claude-mods">claude-mods</a> (MIT). Plugboard keeps their commit history, license and names; the panel still reads "Claude Mods · Hub".</p>
+        <p>Their 219 mods install from <a href="https://plagemes.github.io/claude-mods/">their store</a>.</p>
+        <p class="small" style="margin:0">Full credits: <a href="https://github.com/Dhana009/plugboard/blob/main/CREDITS.md">CREDITS.md</a> · <a href="https://github.com/Dhana009/plugboard/blob/main/NOTICE">NOTICE</a> · cite: <a href="https://github.com/Dhana009/plugboard/blob/main/CITATION.cff">CITATION.cff</a></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    MIT. Copyright (c) 2026 Plagemes for claude-mods, the original work, and Dhana009 for plugboard's changes and additions.
+    · <a href="https://github.com/Dhana009/plugboard">Source on GitHub</a>
+    <br>This is a sample page; a redesign comes later.
+  </div>
+</footer>
+</body>
+</html>

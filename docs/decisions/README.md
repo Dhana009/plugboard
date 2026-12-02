@@ -1,0 +1,15 @@
+# Decisions
+
+**For:** anyone who asks "why is plugboard built this way?"
+
+Every decision is one file in the official MADR 4.0.0 template
+([adr-template.md](adr-template.md), copied as it is from github.com/adr/madr, `template/adr-template.md`), named
+`NNNN-title-with-dashes.md`. DJ, 2026-11-30: "all the decisions has to written in this format… by default".
+
+The decision to make plugboard a base with feature repositories is in the learning-mode project
+(`docs/decisions/0016-plugboard-base-and-feature-repos.md`); the ones below are plugboard's own.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-sample-site-from-site-folder.md) | The sample page lives in `site/` and GitHub Actions publishes it to Pages | accepted |
+| [0002](0002-plugboard-character-patch.md) | Plugboard's character is Patch, the switchboard operator | accepted |

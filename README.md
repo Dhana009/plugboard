@@ -3,6 +3,8 @@
 **The base that Claude Code features plug into.** Install it once: you get one panel with tabs, and a contract any
 feature uses to show its tab, share facts and send notices. A feature plugs in and never builds its own screen again.
 
+> **Patch**, plugboard's operator: "Plug it in. I'll give it a tab." ([who Patch is](CHARACTER.md)) · Page: https://dhana009.github.io/plugboard/
+
 > **Built on [claude-mods](https://github.com/Plagemes/claude-mods) by [Plagemes](https://github.com/plagemes) and
 > contributors** (MIT). The hub, its contract and its design are their work; this repository keeps their commit
 > history, license and names. Their 219 mods install from [their store](https://plagemes.github.io/claude-mods/).
@@ -41,7 +43,9 @@ Every claude-mods mod plugs in unchanged: the hub keeps its name `mods-hub` and 
 | `mods/mods-hub/` | the panel, `/hub`, and `$.mods` |
 | `shared/` | code features copy in (hub client, safe drawing, …); `scripts/sync-shared.mjs` copies it |
 | `scripts/` | `sync-shared.mjs` (copies shared code), `check-render.mjs` (checks a feature's panel drawing) |
-| `docs/` | the contract, the architecture and the design language (all by Plagemes) |
+| `docs/` | the contract, the architecture and the design language (all by Plagemes), and `docs/decisions/` (ours) |
+| `site/` | the sample page, published to GitHub Pages by `.github/workflows/pages.yml` |
+| `CHARACTER.md` | who plugboard is: Patch, its voice and sample lines |
 
 ## Credits and license
 
@@ -53,4 +57,6 @@ See [CREDITS.md](CREDITS.md).
 ```
 claude plugin test mods/mods-hub      # the hub's own tests
 node scripts/sync-shared.mjs --check  # copies in sync
+claude plugin validate .              # the plugin and marketplace files
+node scripts/check-render.mjs         # panel drawing; needs TypeScript 5 (npm i -g typescript@5); 7 has no JS API
 ```
