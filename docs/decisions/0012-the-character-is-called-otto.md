@@ -9,15 +9,22 @@ consulted: plugboard-lead (the Claude session that builds plugboard)
 
 ## Context and Problem Statement
 
-plugboard's character, the operator at the switchboard (decision 0002, CHARACTER.md), was called Patch; on the website he is drawn as a grandpa dragon. DJ,
-2026-12-03: "Patch is not a good name… Give it a very good name… Very easy to pronounce. A very common name." What
-should he be called?
+plugboard's character is the operator at the switchboard: the features are the lines, and he connects them and keeps
+them tidy ([decision 0002](0002-patch-the-switchboard-operator.md), [CHARACTER.md](../../CHARACTER.md)). He speaks
+in two places in this repository: the hub, the plugboard panel that `/hub` opens beside the chat in Claude Code,
+whose Home tab shows his cards ([decision 0003](0003-hub-home-patch-at-the-desk.md)); and the sample page in
+`site/`, published at https://dhana009.github.io/plugboard/. On the website he is drawn as a grandpa dragon with
+round glasses and a cardigan (the website repository's
+[decision 0005](https://github.com/Dhana009/plugboard-website/blob/main/docs/decisions/0005-patch-is-the-grandpa-dragon.md), private).
+
+He was called Patch. DJ, 2026-12-03: "Patch is not a good name… Give it a very good name… Very easy to pronounce. A
+very common name." What should he be called?
 
 ## Decision Drivers
 
-* Easy to say and spell in any language; one or two syllables; no odd spelling (naming guides: Tidio, Zendesk,
-  Chatbot.com)
-* A common, warm human first name that suits a grandpa
+* Easy to say and spell in any language: one or two syllables, no odd spelling (the naming guides of Tidio, Zendesk
+  and Chatbot.com agree on this)
+* A common, warm human first name that suits an old, kind operator (the grandpa dragon above)
 * No unfortunate meaning in other languages
 
 ## Considered Options
@@ -31,24 +38,64 @@ should he be called?
 
 ## Decision Outcome
 
-Chosen option: "Otto", because it is two syllables, spelled and said the same in most languages, a warm grandpa name,
-and "Otto the operator" fits the telephone exchange. DJ, 2026-12-03: "agreed".
+Chosen option: "Otto", because it is the only option that meets all three drivers fully: two syllables, spelled and
+said the same in most languages, an old-fashioned warm name, and "Otto the operator" fits the switchboard. DJ was shown
+a research page with these six names, the naming guidance and a pick for each reason (the website repository's
+`pages/guide.html`, section 1) and answered, 2026-12-03: "agreed".
 
 ### Consequences
 
 * Good, because the name is easy for every visitor to say and remember
-* Bad, because "Patch" appears in decisions 0002 and 0003, their file names and the hub's design history; the living documents (CHARACTER.md, README, the hub's README and comments, the sample page) are renamed, the dated records keep the old name as history
-* Neutral, because Otto is also a German shop brand and the Italian word for 8; neither clashes with a dragon who
+* Bad, because "Patch" stays in decisions 0002 and 0003, their file names and the hub's design pages in
+  `docs/design/`; those are dated records and keep the old name as history, while the living documents
+  (CHARACTER.md, README.md, `site/index.html`, `mods/mods-hub`) are renamed
+* Neutral, because Otto is also a German shop brand and the Italian word for 8; neither clashes with an operator who
   plugs you in
 
 ### Confirmation
 
-CHARACTER.md, README.md, site/index.html and mods/mods-hub say Otto; `git grep -w Patch` finds it only in dated records.
+`git grep -w Patch` finds the old name only in `docs/decisions/` and `docs/design/`; CHARACTER.md, README.md,
+`site/index.html` and `mods/mods-hub` say Otto, and CHARACTER.md notes the rename.
+
+## Pros and Cons of the Options
+
+### Otto
+
+* Good, because two syllables, said and spelled the same in most languages
+* Good, because an old-fashioned, warm name that suits a grandpa operator; "Otto the operator" is easy to remember
+* Bad, because it is also a German shop brand, so a search finds the shop first
+
+### Gus
+
+* Good, because one syllable, easy everywhere, a cosy grandpa feel
+* Bad, because it is plain and says nothing about his job
+
+### Milo
+
+* Good, because soft and friendly, very common
+* Bad, because many pets and apps already use it, so it is less his own
+
+### Leo
+
+* Good, because short and known worldwide
+* Bad, because very common and feels young, not a grandpa
+
+### Benny
+
+* Good, because cheerful and easy to say
+* Bad, because a little childish for an old operator
+
+### Toby
+
+* Good, because friendly and easy
+* Bad, because it feels young
 
 ## More Information
 
-The same decision is recorded for the website in the plugboard-website repository (its decision 0010), where the options were compared.
+The same decision is recorded for the website as its
+[decision 0010](https://github.com/Dhana009/plugboard-website/blob/main/docs/decisions/0010-the-character-is-called-otto.md) (private repository).
 
 **Assumptions:**
 
-- Assumption: visitors and users who met the name Patch on the sample page or the hub follow the change without confusion, since the character's role and voice stay the same.
+- Assumption: people who met the name Patch on the sample page or in the hub follow the change without confusion,
+  since his role and voice stay the same.
