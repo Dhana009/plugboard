@@ -1,9 +1,10 @@
 # relay
 
 relay reaches you on your phone when Claude Code needs you, in any project. Claude asks for a permission, gets stuck,
-waits for your answer, or finishes a long job: relay sends it to a Telegram bot of yours. You reply to a message and
-the reply goes back, as your prompt, to the session that sent it. Permissions are answered at the keyboard: relay only
-tells you that Claude is waiting for your OK.
+waits for your answer, or finishes a long job: relay sends it to a Telegram bot of yours. What you do to a message
+(a note, 👍 or 👎, an emoji) is saved on your machine as feedback on that message, for Claude or you to read later;
+nothing is sent to Claude at that moment. Permissions are answered at the keyboard: relay only tells you that Claude
+is waiting for your OK.
 
 Any plugin can reach you the same way without writing Telegram code: it sends a notice through plugboard's hub
 (`hubNotify`), and relay carries it. Nothing is sent until you turn it on, kind by kind.
@@ -54,6 +55,7 @@ All of them are in `/config` under relay, and on the hub's Home tab. Every kind 
 | `done` | A long turn finished, a turn failed, or a plugin reports a result. | `always` |
 | `notice` | Any other notice a plugin sends through the hub. | `off` |
 | `doneAfterSeconds` | A turn shorter than this sends no "done" message (a failed turn always does). Default `60`. | `300` |
+| `feedback` | 👍, 👎 and 📝 Note under plugins' notices. Notes and reactions are saved either way. Default on. | `false` |
 | `telegramToken` | The default bot's token, for every project. Secret. | `7212345678:AAH3k...` |
 | `telegramProjectTokens` | Bots for some projects: `<folder>=<token>` pairs, comma-separated. A session whose folder is inside one uses that bot; every other session uses the default. Secret. | `/Users/dana/shop=7311111111:AAF...,/Users/dana/blog=7322222222:AAG...` |
 | `telegramOwnerId` | Your numeric Telegram user id. The only one whose replies and taps count. | `5512345678` |
@@ -106,12 +108,28 @@ On the hub's bus relay publishes `channel.inbound` (each reply, masked), `approv
 hub's `mods.deliver` for its channel `telegram`. It is a push channel: it answers the hub at once and sends in the
 background, so a plugin is never held up by Telegram.
 
-## Replies and permissions
+## Feedback
 
-* **Reply** to one of relay's messages (Telegram's Reply). The text becomes your prompt in the session that sent that
-  message, queued if Claude is working. A message that replies to nothing is not guessed into a session: the bot asks
-  you to reply to one of its messages.
-* If that session has ended, the bot says the reply was not delivered.
+Say a review agent sends you ten articles a day. On your phone you like two, dislike three and write "this is not
+good" on another. relay keeps each mark with its message; the agent (or you) reads them when the work is reviewed.
+
+* **👍 / 👎** under a plugin's notice: saved; Telegram shows "Saved 👍". Tap again to change your mind: the newest
+  line counts.
+* **📝 Note**: opens the text box already tied to that message. Type and send; the bot answers "✅ Note saved."
+* **Reply** to any of relay's messages (Telegram's Reply): saved as a note on that message, the same way.
+* **An emoji reaction** (long-press a message): saved, as the emojis now on it (`(removed)` when you take it off).
+* Nothing is sent to Claude or any session: feedback is kept, not acted on. A message that replies to nothing is not
+  kept; the bot asks you to reply to one of its messages.
+* **Where:** `~/.claude/plugboard/relay/feedback/<bot>.jsonl`, one line per mark, never deleted by relay:
+
+  ```json
+  {"at":1796330025000,"kind":"tap","value":"like","channel":"telegram","messageId":"1234","message":"🔔 Article 2: …","notice":"n-42","project":"research","session":"…"}
+  ```
+
+  `kind` is `note`, `tap` or `reaction`; `notice` is the hub notice the message carried, so a plugin finds the
+  feedback on its own messages. Turn the buttons off with `feedback`; notes and reactions are still kept.
+
+## Permissions
 * **Permissions are not answered from the phone.** Where an organization's required plugin (such as
   `cc-plugin-sec-default`) sits above personal plugins, it refuses a personal plugin's "allow", so Allow and Deny
   buttons could never work there. relay tells you once per wait that Claude needs your OK; you answer at the keyboard.

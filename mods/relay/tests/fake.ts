@@ -130,6 +130,25 @@ export function tap(seen: World, input: { from: string; messageId: number; data:
   seen.tg.updates.set(token, list)
 }
 
+/** The owner (or anyone) puts emoji on a bot's message ([] takes theirs off). */
+export function react(seen: World, input: { from: string; messageId: number; emojis: string[]; token?: string }): void {
+  const token = input.token ?? TOKEN
+  seen.tg.nextUpdate += 1
+  const list = seen.tg.updates.get(token) ?? []
+  list.push({
+    update_id: seen.tg.nextUpdate,
+    message_reaction: {
+      chat: { id: Number(input.from), type: 'private' },
+      message_id: input.messageId,
+      user: { id: Number(input.from), is_bot: false, first_name: 'Owner' },
+      date: 0,
+      old_reaction: [],
+      new_reaction: input.emojis.map(emoji => ({ type: 'emoji', emoji })),
+    },
+  })
+  seen.tg.updates.set(token, list)
+}
+
 /** The messages a bot sent to a chat, oldest first. */
 export const sentTo = (seen: World, chat = OWNER): Sent[] => seen.tg.sent.filter(one => one.chat === chat)
 

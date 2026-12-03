@@ -92,5 +92,9 @@ export const SAY = {
   atKeyboard: 'Answered at the keyboard.',
   timedOut: 'No answer in time: Claude is asking at the keyboard instead.',
   delivered: 'Delivered.',
+  saved: (value: string): string => `Saved ${value === 'like' ? '👍' : value === 'dislike' ? '👎' : value}`,
+  noteSaved: '✅ Note saved.',
+  notePrompt: (about: string): string => `📝 Your note on: ${about.split('\n')[0]?.slice(0, 80) ?? 'this message'}`,
+  notePlaceholder: 'Your note',
   test: (where: Where): string => `👋 Test from relay: this chat will get the kinds you switched on.\n${footer(where)}`,
 } as const

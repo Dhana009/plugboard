@@ -43,6 +43,8 @@ export const STATUS_SHOWS = 5
 /** How many sent message ids a session remembers for reply routing, and update keys the leader remembers. */
 export const SENT_KEEP = 300
 export const SEEN_KEEP = 2_000
+/** How many open note boxes the leader remembers (the box's message id and the message the note is about). */
+export const NOTES_KEEP = 50
 /** How many strangers /relay setup lists (id and name only). */
 export const CANDIDATES_KEEP = 5
 

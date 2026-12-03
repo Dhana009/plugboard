@@ -21,6 +21,8 @@ export type Settings = {
   kinds: Record<RelayKind, RelayRule>
   /** A turn shorter than this sends no "done" message. */
   doneAfterMs: number
+  /** 👍, 👎 and 📝 Note under plugins' notices (R23); notes and reactions are saved either way. */
+  feedback: boolean
   /** What was wrong in the values, in words that never quote a token. */
   problems: string[]
 }
@@ -43,6 +45,7 @@ export function readSettings(options: Readonly<Record<string, unknown>>): Settin
     enabled: options.enabled === true,
     kinds,
     doneAfterMs: (Number.isFinite(seconds) && seconds >= 0 ? seconds : 60) * 1000,
+    feedback: options.feedback !== false,
     problems,
   }
 }

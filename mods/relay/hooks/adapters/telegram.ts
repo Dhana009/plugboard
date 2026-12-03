@@ -8,8 +8,8 @@ import { CALL_TIMEOUT_MS, POLL_TIMEOUT_MS } from '../constants'
 export const TELEGRAM_API = 'https://api.telegram.org'
 /** Telegram's longest message, in characters. */
 const MAX_TEXT = 4096
-/** What the poll asks for: messages and button taps. */
-const ALLOWED_UPDATES = ['message', 'callback_query']
+/** What the poll asks for: messages, button taps and emoji reactions (a reaction is sent only when asked for). */
+const ALLOWED_UPDATES = ['message', 'callback_query', 'message_reaction']
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const str = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
@@ -52,6 +52,15 @@ const parseUpdates = (result: unknown, after: string): { items: RelayUpdate[]; n
   for (const raw of result as unknown[]) {
     if (!isRecord(raw) || typeof raw.update_id !== 'number') continue
     last = Math.max(last, raw.update_id)
+    const reacted = isRecord(raw.message_reaction) ? raw.message_reaction : undefined
+    if (reacted !== undefined) {
+      const rchat = isRecord(reacted.chat) ? reacted.chat : undefined
+      const user = isRecord(reacted.user) ? reacted.user : undefined
+      if (rchat === undefined || user === undefined) continue
+      const emojis = (Array.isArray(reacted.new_reaction) ? reacted.new_reaction : []).flatMap(one => (isRecord(one) && typeof one.emoji === 'string' ? [one.emoji] : []))
+      items.push({ key: `u:${raw.update_id}`, from: str(user.id), fromName: nameOf(user), chat: str(rchat.id), isPrivate: rchat.type === 'private', messageId: str(reacted.message_id), text: '', reaction: emojis })
+      continue
+    }
     const callback = isRecord(raw.callback_query) ? raw.callback_query : undefined
     const message = isRecord(raw.message) ? raw.message : isRecord(callback?.message) ? (callback.message as Record<string, unknown>) : undefined
     const chat = isRecord(message?.chat) ? (message.chat as Record<string, unknown>) : undefined
@@ -68,6 +77,8 @@ const parseUpdates = (result: unknown, after: string): { items: RelayUpdate[]; n
       text: callback !== undefined ? '' : str(message.text) || str(message.caption),
       ...(callback === undefined && replied !== undefined ? { replyTo: str(replied.message_id) } : {}),
       ...(callback !== undefined ? { tap: { tapId: str(callback.id), data: str(callback.data) } } : {}),
+      ...(callback !== undefined && str(message.text) !== '' ? { about: str(message.text) } : {}),
+      ...(callback === undefined && replied !== undefined && str(replied.text) !== '' ? { about: str(replied.text) } : {}),
     })
   }
   return { items, next: last >= 0 ? String(last + 1) : after }
@@ -115,6 +126,16 @@ export function telegram(base: string = TELEGRAM_API): RelayAdapter {
     },
     async answerTap(net, token, tapId, text) {
       await call(net, token, 'answerCallbackQuery', { callback_query_id: tapId, text })
+    },
+    async askNote(net, token, chat, messageId, prompt, placeholder) {
+      const reply = await call(net, token, 'sendMessage', {
+        chat_id: chat,
+        text: capText(prompt),
+        reply_parameters: { message_id: Number(messageId), allow_sending_without_reply: true },
+        reply_markup: { force_reply: true, input_field_placeholder: placeholder.slice(0, 64) },
+      })
+      const id = isRecord(reply.result) ? str(reply.result.message_id) : ''
+      return reply.ok && id !== '' ? { ok: true, messageId: id } : { ok: false, reason: reply.ok ? 'Telegram sent no message id' : reply.reason }
     },
     async clearButtons(net, token, chat, messageId) {
       await call(net, token, 'editMessageReplyMarkup', { chat_id: chat, message_id: Number(messageId), reply_markup: { inline_keyboard: [] } })

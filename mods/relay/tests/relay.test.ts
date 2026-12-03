@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { ALL, DIR, ME, ON, OTHER, OWNER, PROJECT_TOKEN, STRANGER, TOKEN, lead, otherSession, pass, relay, say, sentTo, start, tap, world } from './fake'
+import { ALL, DIR, ME, ON, OTHER, OWNER, PROJECT_TOKEN, STRANGER, TOKEN, lead, otherSession, pass, react, relay, say, sentTo, start, tap, world } from './fake'
 import { fakeHub, hubNotify, plugins } from './hub'
 
 const sendMessages = (seen: ReturnType<typeof world>) => seen.tg.calls.filter(call => call.method === 'sendMessage')
@@ -49,37 +49,62 @@ test('R21: Claude Code\'s own moments are sent by relay itself', { plugins, opti
   ])
 })
 
-// ── Replies ──────────────────────────────────────────────────────────────────────────────────────────
+// ── Feedback ─────────────────────────────────────────────────────────────────────────────────────────
 
-// Guards: the owner's reply lands in the wrong session, or in none.
-test('R6: a reply goes to the session that sent the message, and only there', { plugins, options: ALL }, async ($, on) => {
-  const seen = world(on)
-  const hub = fakeHub(on)
-  seen.files.set(...otherSession({ lastSeen: seen.clock.now() + 12_000, sentIds: ['telegram-111111/4242:777'] }))
-  await lead($, seen)
-  await hubNotify($, { level: 'info', title: 'Which port?', kind: 'question' })
-  await seen.clock.advance(100)
-  const mine = sentTo(seen)[0]?.id ?? 0
-  say(seen, { from: OWNER, text: 'use 8080', replyTo: mine })
-  say(seen, { from: OWNER, text: 'for the blog: yes', replyTo: 777 })
-  await pass(seen, 3_000)
-  expect(seen.submitted).toEqual([{ text: 'use 8080', asUser: true }])
-  expect(seen.files.get(`${DIR}/inbox/${OTHER}/${ME}.jsonl`)).toContain('for the blog: yes')
-  expect(seen.files.get(`${DIR}/inbox/${ME}/${ME}.jsonl`)).not.toContain('for the blog')
-  expect(hub.published).toContainEqual({ topic: 'channel.inbound', data: { channel: 'telegram', from: 'owner', text: 'use 8080', isOwner: true } })
-})
+const FEEDBACK = `${DIR}/feedback/telegram-111111.jsonl`
+const marks = (seen: ReturnType<typeof world>) => (seen.files.get(FEEDBACK) ?? '').split('\n').filter(line => line !== '').map(line => JSON.parse(line) as Record<string, unknown>)
 
-// Guards: a reply to a session that has ended vanishes and the owner thinks it was read.
-test('R7: a reply to an ended session is answered "not delivered"', { plugins, options: ALL }, async ($, on) => {
+// Guards: the owner's note on a message is lost, tied to the wrong message, or wakes Claude when it should only be kept.
+test('R6: a reply is saved as a note on the message it answers, with who sent that message; nothing goes to Claude', { plugins, options: ALL }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   seen.files.set(...otherSession({ lastSeen: seen.clock.now() - 60_000, sentIds: ['telegram-111111/4242:777'] }))
   await lead($, seen)
-  say(seen, { from: OWNER, text: 'go on', replyTo: 777 })
+  say(seen, { from: OWNER, text: 'this is not good', replyTo: 777 })
   await pass(seen, 3_000)
-  expect(sentTo(seen).map(one => one.text)).toEqual(['Not delivered: the session that sent that message has ended.'])
-  expect(seen.files.has(`${DIR}/inbox/${OTHER}/${ME}.jsonl`)).toBe(false)
+  expect(marks(seen)).toEqual([expect.objectContaining({ kind: 'note', value: 'this is not good', messageId: '777', project: 'blog', session: OTHER, channel: 'telegram' })])
+  expect(sentTo(seen).map(one => one.text)).toEqual(['✅ Note saved.'])
   expect(seen.submitted).toEqual([])
+  expect([...seen.files.keys()].filter(path => path.includes('/inbox/') && path.endsWith('.jsonl'))).toEqual([])
+})
+
+// Guards: a plugin's message offers no way to like, dislike or note it from the phone, or a tap, a note or a reaction
+// is not kept with the message (and the notice) it was on.
+test('R23: 👍, 👎, 📝 Note and reactions on a plugin\'s notice are saved on that message', { plugins, options: ALL }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await lead($, seen)
+  await hubNotify($, { level: 'info', title: 'Article 2: Prompt caching, explained', topic: 'review.article' })
+  await seen.clock.advance(100)
+  const article = sentTo(seen).at(-1)
+  expect(article?.buttons.map(button => button.label)).toEqual(['👍', '👎', '📝 Note'])
+  tap(seen, { from: OWNER, messageId: article?.id ?? 0, data: article?.buttons[0]?.data ?? '' })
+  tap(seen, { from: OWNER, messageId: article?.id ?? 0, data: article?.buttons[2]?.data ?? '' })
+  await pass(seen, 3_000)
+  const box = sentTo(seen).at(-1)
+  expect(box?.replyTo).toBe(article?.id)
+  say(seen, { from: OWNER, text: 'too long', replyTo: box?.id ?? 0 })
+  react(seen, { from: OWNER, messageId: article?.id ?? 0, emojis: ['❤'] })
+  await pass(seen, 3_000)
+  const id = String(article?.id)
+  expect(marks(seen).map(mark => [mark.kind, mark.value, mark.messageId])).toEqual([['tap', 'like', id], ['note', 'too long', id], ['reaction', '❤', id]])
+  expect(typeof marks(seen)[0]?.notice).toBe('string')
+  expect(seen.tg.calls.filter(call => call.method === 'answerCallbackQuery').map(call => call.body.text)).toContain('Saved 👍')
+  expect(seen.submitted).toEqual([])
+})
+
+// Guards: an owner who does not want buttons gets them under every notice anyway.
+test('R23: with feedback off, notices carry no buttons; a reply is still kept', { plugins, options: { ...ALL, feedback: false } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await lead($, seen)
+  await hubNotify($, { level: 'info', title: 'Article 1' })
+  await seen.clock.advance(100)
+  const article = sentTo(seen).at(-1)
+  expect(article?.buttons).toEqual([])
+  say(seen, { from: OWNER, text: 'fine', replyTo: article?.id ?? 0 })
+  await pass(seen, 3_000)
+  expect(marks(seen).map(mark => mark.value)).toEqual(['fine'])
 })
 
 // Guards: a message that replies to nothing is guessed into some session and runs there.

@@ -35,6 +35,27 @@ export type RelayUpdate = {
   text: string
   /** A tapped button: the id to answer it by, and its data. */
   tap?: { tapId: string; data: string }
+  /** An emoji reaction put on the message: the emojis now on it ([] when the owner took theirs off). */
+  reaction?: string[]
+  /** The text of the message a tap or a reply is about, as the app sent it back (for the feedback file). */
+  about?: string
+}
+
+/** One mark the owner left on a message (a note, a tap, a reaction): a line of `feedback/<bot>.jsonl`, never sent on. */
+export type RelayFeedback = {
+  at: number
+  kind: 'note' | 'tap' | 'reaction'
+  /** The note's text, the tapped button's value (`like`, `dislike`) or the emojis. */
+  value: string
+  channel: string
+  messageId: string
+  /** The message it is about, its first 200 characters, when the app sent it back. */
+  message?: string
+  /** The hub notice the message carried, so a plugin finds the feedback on its own messages. */
+  notice?: string
+  /** The project and session that sent the message, when known. */
+  project?: string
+  session?: string
 }
 
 /** `isUnreachable`: the app could not be reached (no network), so the token is not known to be bad and is checked again. */
@@ -54,6 +75,8 @@ export type RelayAdapter = {
   updates: (net: RelayNet, token: string, after: string, waitSeconds: number) => Promise<RelayUpdates>
   /** Answers a tap with a short text the app shows the tapper. */
   answerTap: (net: RelayNet, token: string, tapId: string, text: string) => Promise<void>
+  /** Opens the text box for a note on a message: a prompt the owner's reply goes to, tied to that message. */
+  askNote: (net: RelayNet, token: string, chat: string, messageId: string, prompt: string, placeholder: string) => Promise<RelaySent>
   /** Takes the buttons off a message once its question is settled. */
   clearButtons: (net: RelayNet, token: string, chat: string, messageId: string) => Promise<void>
 }

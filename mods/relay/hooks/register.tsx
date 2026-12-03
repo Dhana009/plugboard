@@ -4,13 +4,14 @@
 // adapted from Plagemes, claude-mods telegram-bridge (MIT), hooks/register.tsx.
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { RelayAdapter, RelayButton, RelayKind, RelayNet, RelayUndelivered, RelayUpdate } from '../types'
+import type { RelayAdapter, RelayButton, RelayFeedback, RelayKind, RelayNet, RelayUndelivered, RelayUpdate } from '../types'
 import { ADAPTERS } from './adapters/index'
 import {
   CANDIDATES_KEEP,
   HEARTBEAT_MS,
   INBOX_MS,
   LOG_KEEP,
+  NOTES_KEEP,
   NAME,
   PERMISSION_PACE_MS,
   POLL_GAP_MS,
@@ -25,15 +26,19 @@ import type { Where } from './format'
 import { decide, kindOf, waitNotice } from './kinds'
 import { backoff, isLeaseTaken, leaseAction, parseLease, remember } from './lease'
 import type { Lease } from './lease'
-import { isLive, route, sentKey } from './routing'
+import { feedbackData, isLive, route, sentKey } from './routing'
+import type { FeedbackValue } from './routing'
 import type { SessionInfo } from './routing'
 import { KINDS, allTokens, readBot, readSettings, tokenFor } from './settings'
 import type { Settings } from './settings'
 
+/** The buttons under a plugin's notice while feedback is on (R23). */
+const FEEDBACK_BUTTONS: readonly [string, FeedbackValue][] = [['👍', 'like'], ['👎', 'dislike'], ['📝 Note', 'note']]
+
 type HubNotice = Parameters<EngineInterface['mods']['deliver']>[0]['notice']
 
 /** The leader's own state for one bot (`poll-<bot>.json`, written by the leader alone). */
-type PollState = { isReady: boolean; offset: string; seen: string[]; candidates: { id: string; name: string }[] }
+type PollState = { isReady: boolean; offset: string; seen: string[]; candidates: { id: string; name: string }[]; notes?: Record<string, string> }
 
 /** One app's bot as this session uses it. */
 type Bot = {
@@ -127,6 +132,8 @@ const paths = {
   inboxFrom: (rt: Runtime, id: string, writer: string): string => `${rt.dir}/inbox/${id}/${writer}.jsonl`,
   done: (rt: Runtime, id: string): string => `${rt.dir}/inbox/${id}.done.json`,
   log: (rt: Runtime): string => `${rt.dir}/log/${rt.me}.jsonl`,
+  /** The owner's notes, taps and reactions on this bot's messages: written by its leader alone, never trimmed (R23). */
+  feedback: (rt: Runtime, bot: Bot): string => `${rt.dir}/feedback/${bot.key}.jsonl`,
 }
 
 const where = (rt: Runtime): Where => ({ project: rt.project, session: rt.me })
@@ -297,7 +304,8 @@ async function flushOutbox($: EngineInterface, rt: Runtime): Promise<void> {
   try {
     for (let item = rt.outbox.shift(); item !== undefined; item = rt.outbox.shift()) {
       const kind = kindOf(item.notice)
-      await sendOut($, rt, { kind, channel: item.channel, notice: item.notice.id, text: noticeText(kind, item.notice, where(rt)) })
+      const buttons = rt.settings.feedback ? FEEDBACK_BUTTONS.map(([label, value]) => ({ label, data: feedbackData(item.notice.id, value) })) : undefined
+      await sendOut($, rt, { kind, channel: item.channel, notice: item.notice.id, text: noticeText(kind, item.notice, where(rt)), ...(buttons === undefined ? {} : { buttons }) })
     }
   } finally {
     rt.isSending = false
@@ -434,23 +442,40 @@ async function pollUpdates($: EngineInterface, rt: Runtime, bot: Bot, epoch: num
   }
 }
 
-/** One update: dropped (not the owner, R10), answered in the chat (R7, R9), or handed to its session (R6, R8). */
+/** One update: dropped (not the owner, R10), answered in the chat, or saved as feedback (R6, R23). Sends nothing on. */
 async function handleUpdate($: EngineInterface, rt: Runtime, bot: Bot, sessions: SessionInfo[], up: RelayUpdate): Promise<void> {
-  const now = await $.clock.now()
-  const routed = route(up, sessions, bot.ownerId, now, bot.key)
+  const poll = bot.lead.poll
+  const routed = route(up, sessions, bot.ownerId, bot.key, poll?.notes ?? {})
   const net = netOf($)
-  if (routed.to === null) {
-    if ('drop' in routed) return
+  if ('drop' in routed) return
+  if ('say' in routed) {
     if (routed.tapId !== undefined) await bot.adapter.answerTap(net, bot.token, routed.tapId, routed.say)
-    await bot.adapter.send(net, bot.token, up.chat, routed.say, undefined, up.messageId)
+    else await bot.adapter.send(net, bot.token, up.chat, routed.say, undefined, up.messageId)
     return
   }
-  if (routed.kind === 'tap') {
-    if (up.tap !== undefined) await bot.adapter.answerTap(net, bot.token, up.tap.tapId, routed.verdict === 'allow' ? SAY.allowed : SAY.denied)
-    await deliverTo($, rt, routed.to, { key: up.key, at: now, channel: bot.adapter.id, kind: 'tap', requestId: routed.requestId, verdict: routed.verdict })
+  if ('note' in routed) {
+    await bot.adapter.answerTap(net, bot.token, routed.tapId, '')
+    const asked = await bot.adapter.askNote(net, bot.token, up.chat, routed.note.messageId, SAY.notePrompt(routed.note.about ?? ''), SAY.notePlaceholder)
+    if (asked.ok && asked.messageId !== undefined && poll !== undefined) {
+      poll.notes = Object.fromEntries([...Object.entries(poll.notes ?? {}), [asked.messageId, routed.note.messageId]].slice(-NOTES_KEEP))
+      await writeJson($, paths.poll(rt, bot), poll)
+    }
     return
   }
-  await deliverTo($, rt, routed.to, { key: up.key, at: now, channel: bot.adapter.id, kind: 'reply', text: routed.text })
+  const mark = routed.save
+  const row: RelayFeedback = {
+    at: await $.clock.now(),
+    kind: mark.kind,
+    value: mask(mark.value, tokensOf(rt)),
+    channel: bot.adapter.id,
+    messageId: mark.messageId,
+    ...(mark.about === undefined ? {} : { message: oneLine(mask(mark.about, tokensOf(rt)), 200) }),
+    ...(mark.notice === undefined || mark.notice === '' ? {} : { notice: mark.notice }),
+    ...(routed.sender === undefined ? {} : { project: routed.sender.project, session: routed.sender.id }),
+  }
+  await writeLines($, paths.feedback(rt, bot), [...(await readLines($, paths.feedback(rt, bot))), row])
+  if (routed.tapId !== undefined) await bot.adapter.answerTap(net, bot.token, routed.tapId, SAY.saved(mark.value))
+  else if (mark.kind === 'note') await bot.adapter.send(net, bot.token, up.chat, SAY.noteSaved, undefined, up.messageId)
 }
 
 // ── Inboxes: one file per leader that writes to a session ────────────────────────────────────────────
