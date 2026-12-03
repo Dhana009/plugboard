@@ -23,6 +23,21 @@ export function kindOf(notice: KindInput): RelayKind {
   return 'notice'
 }
 
+/** What the session waits on, as session.state says it: undefined while busy or idle. */
+export type Waiting = string | undefined
+
+/**
+ * One message per wait (R21): a new wait (a permission prompt, input, a dialog) is told once; the same wait raised
+ * again, or the session going busy or idle, tells nothing. A permission prompt is a "permission", any other wait a
+ * "question". Notice only: relay offers no buttons (an org plugin refuses a personal mod's allow).
+ */
+export function waitNotice(state: { status: string; waitingFor?: string }, last: Waiting): { now: Waiting; tell?: { kind: 'permission' | 'question'; detail: string } } {
+  const now = state.status === 'waiting' ? state.waitingFor ?? 'input needed' : undefined
+  if (now === undefined || now === last) return { now }
+  if (now === 'permission prompt') return { now, tell: { kind: 'permission', detail: '' } }
+  return { now, tell: { kind: 'question', detail: now === 'input needed' ? '' : `Open: ${now}` } }
+}
+
 /** Whether a message goes out, and if not, why (shown by /relay status). */
 export type Decision = { send: true } | { send: false; reason: string }
 

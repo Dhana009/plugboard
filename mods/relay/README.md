@@ -2,8 +2,8 @@
 
 relay reaches you on your phone when Claude Code needs you, in any project. Claude asks for a permission, gets stuck,
 waits for your answer, or finishes a long job: relay sends it to a Telegram bot of yours. You reply to a message and
-the reply goes back, as your prompt, to the session that sent it. You tap **Allow** or **Deny** under a permission and
-that one request is answered.
+the reply goes back, as your prompt, to the session that sent it. Permissions are answered at the keyboard: relay only
+tells you that Claude is waiting for your OK.
 
 Any plugin can reach you the same way without writing Telegram code: it sends a notice through plugboard's hub
 (`hubNotify`), and relay carries it. Nothing is sent until you turn it on, kind by kind.
@@ -48,7 +48,7 @@ All of them are in `/config` under relay, and on the hub's Home tab. Every kind 
 | Setting | What it does | Example |
 |---|---|---|
 | `enabled` | The main switch. Off holds back every message, whatever the kinds say. Default `false`. | `true` |
-| `permission` | Claude Code asks to use a tool: the exact command, file or address, with **Allow** and **Deny**. | `away` |
+| `permission` | Claude Code is waiting for your OK at the keyboard: one message per wait, no buttons. | `away` |
 | `blocked` | Claude waits on something it cannot do itself, or a plugin reports it is blocked. | `always` |
 | `question` | Claude waits for your input, or a plugin asks you something. | `away` |
 | `done` | A long turn finished, a turn failed, or a plugin reports a result. | `always` |
@@ -82,8 +82,8 @@ relay reads `kind` and `topic` to pick the kind of message:
 
 | Kind | A plugin sends it as | relay also sends it itself when |
 |---|---|---|
-| permission | (not from plugins: only Claude Code's dialog can be answered) | Claude Code asks for a permission |
-| blocked | `topic: 'risk.blocked'` or `topic: 'error.repeated'` | Claude Code shows a notification that is not a permission or idle prompt (it waits on something it cannot do itself) |
+| permission | (not from plugins) | Claude Code waits for your OK at the keyboard |
+| blocked | `topic: 'risk.blocked'` or `topic: 'error.repeated'` | (from plugins only) |
 | question | `kind: 'question'` | Claude Code has waited for your input (its idle prompt) |
 | done or failed | a `topic` ending in `.result`, `.finished` or `.failed` | a main-chat turn ends after at least `doneAfterSeconds`, or ends in an error |
 | notice | anything else | — |
@@ -112,16 +112,13 @@ background, so a plugin is never held up by Telegram.
   message, queued if Claude is working. A message that replies to nothing is not guessed into a session: the bot asks
   you to reply to one of its messages.
 * If that session has ended, the bot says the reply was not delivered.
-* **Allow / Deny** answer only the request they were sent with. If you already answered at the keyboard, or the
-  request is gone, the bot says "Already answered" and nothing changes. A key typed at the keyboard takes the
-  request back from the phone; so does the dialog being answered there.
-* A permission waits for your tap for up to 10 minutes. When it is answered at the keyboard, or the wait ends, the
-  buttons come off the message.
-* relay asks at `tool.check`, the moment Claude Code decides a call needs a person, before the dialog shows. While it
-  waits on the phone, the dialog waits too; type any key at the keyboard and the dialog takes over. So set
-  `permission` to `away` unless you want every ask on the phone first.
-* Where an organization's required plugin answers Claude Code's `Notification` event first, the "question" and
-  "blocked" moments Claude Code raises itself cannot reach relay; questions plugins send through the hub still do.
+* **Permissions are not answered from the phone.** Where an organization's required plugin (such as
+  `cc-plugin-sec-default`) sits above personal plugins, it refuses a personal plugin's "allow", so Allow and Deny
+  buttons could never work there. relay tells you once per wait that Claude needs your OK; you answer at the keyboard.
+* relay hears waits from `session.state`, Claude Code's own record of what the session is doing, which such a plugin
+  cannot skip: a permission prompt is a `permission` message, any other wait (input, a dialog) a `question`.
+* Every prompt is a wait: outside auto mode that can be one message per command, so set `permission` to `away`
+  or `off` unless you want each one.
 
 ## Commands
 

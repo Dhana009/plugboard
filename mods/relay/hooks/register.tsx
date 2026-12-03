@@ -13,21 +13,19 @@ import {
   LOG_KEEP,
   NAME,
   PERMISSION_PACE_MS,
-  PERMISSION_WAIT_MS,
   POLL_GAP_MS,
   POLL_WAIT_SECONDS,
   SENT_KEEP,
   START_DELAY_MS,
   STATE_DIR,
   STATUS_SHOWS,
-  TEXT_KEEP,
 } from './constants'
-import { SAY, claudeText, detailOf, mask, noticeText, oneLine, permissionText } from './format'
+import { SAY, claudeText, mask, noticeText, oneLine } from './format'
 import type { Where } from './format'
-import { decide, kindOf } from './kinds'
+import { decide, kindOf, waitNotice } from './kinds'
 import { backoff, isLeaseTaken, leaseAction, parseLease, remember } from './lease'
 import type { Lease } from './lease'
-import { isLive, route, sentKey, tapData } from './routing'
+import { isLive, route, sentKey } from './routing'
 import type { SessionInfo } from './routing'
 import { KINDS, allTokens, readBot, readSettings, tokenFor } from './settings'
 import type { Settings } from './settings'
@@ -74,7 +72,8 @@ type Runtime = {
   waiting: Set<string>
   answers: Map<string, 'allow' | 'deny'>
   requestSeq: number
-  typed: boolean
+  /** What the session waits on now (session.state), so each wait sends one message. */
+  waitingFor: string | undefined
   turnStartedAt: number | undefined
   doneFrom: Record<string, number>
   doneKeys: string[]
@@ -106,7 +105,7 @@ const newRuntime = (options: Readonly<Record<string, unknown>>): Runtime => {
     waiting: new Set(),
     answers: new Map(),
     requestSeq: 0,
-    typed: false,
+    waitingFor: undefined,
     turnStartedAt: undefined,
     doneFrom: {},
     doneKeys: [],
@@ -324,56 +323,6 @@ async function pause($: EngineInterface, signal: AbortSignal, budgetLeft: () => 
   return $.clock.sleep(PERMISSION_PACE_MS, { signal }).then(() => true, () => false)
 }
 
-/**
- * Asks the owner on the phone with Allow and Deny buttons carrying a fresh request id, and waits for that id's tap
- * alone. Ends without a verdict when the dialog is answered at the keyboard (the signal), a key is typed, or the
- * wait runs out; the buttons then come off, so a late tap is told "already answered".
- */
-async function askOnPhone($: EngineInterface, rt: Runtime, e: { tool_name: string; tool_input: unknown }, signal: AbortSignal, budgetLeft: () => number): Promise<'allow' | 'deny' | undefined> {
-  await ensureStarted($, rt)
-  const bot = homeBot(rt)
-  if (bot === undefined) return undefined
-  // Too long to show whole: the owner must not approve what they cannot read, so no buttons: told, and left to the keyboard.
-  const detail = detailOf(e.tool_input)
-  // R8: masked secrets may be shown (the owner sees the rest exactly); only a request too long to show whole loses its buttons.
-  if (detail.length > TEXT_KEEP) {
-    await sendOut($, rt, { kind: 'permission', text: permissionText(e.tool_name, 'Too long to show whole here: answer at the keyboard.', where(rt)) })
-    return undefined
-  }
-  rt.requestSeq += 1
-  const now = await $.clock.now()
-  const id = `${rt.me.replace(/[^\w]/g, '').slice(0, 8)}-${now.toString(36)}-${rt.requestSeq}`
-  rt.waiting.add(id)
-  await saveSelf($, rt)
-  let verdict: 'allow' | 'deny' | undefined
-  let messageId: string | undefined
-  try {
-    const buttons = [{ label: 'Allow', data: tapData(id, 'allow') }, { label: 'Deny', data: tapData(id, 'deny') }]
-    messageId = await sendOut($, rt, { kind: 'permission', text: permissionText(e.tool_name, detail, where(rt)), buttons })
-    if (messageId === undefined) return undefined
-    rt.typed = false
-    const deadline = now + PERMISSION_WAIT_MS
-    for (;;) {
-      verdict = rt.answers.get(id)
-      if (verdict !== undefined || signal.aborted || rt.typed || (await $.clock.now()) >= deadline) break
-      await consumeInbox($, rt)
-      if (rt.answers.has(id)) continue
-      if (!(await pause($, signal, budgetLeft))) break
-    }
-    return verdict
-  } finally {
-    rt.waiting.delete(id)
-    rt.answers.delete(id)
-    await saveSelf($, rt)
-    if (messageId !== undefined) {
-      const net = netOf($)
-      await bot.adapter.clearButtons(net, bot.token, bot.ownerId, messageId)
-      const said = verdict === 'allow' ? SAY.allowed : verdict === 'deny' ? SAY.denied : signal.aborted || rt.typed ? SAY.atKeyboard : SAY.timedOut
-      await bot.adapter.send(net, bot.token, bot.ownerId, said, undefined, messageId)
-      if (verdict !== undefined) await publish($, { topic: 'approval.answered', data: { id, answer: verdict, by: `owner via ${bot.adapter.id}` } })
-    }
-  }
-}
 
 // ── The leader: one session polls each bot for all ──────────────────────────────────────────────────
 
@@ -812,26 +761,15 @@ export const register: Register = (on, options) => {
     return { value: { isDelivered: true } }
   }).catch(($, e, next) => next(e))
 
-  // Claude Code asks for a permission (R8, R21): ask the owner too, when the permission kind lets it.
-  // A tool call that needs a person (tool.check's verdict is "ask"): ask the phone first (R8). tool.check is the
-  // engine's own chain, which an org plugin answering classic.PermissionRequest first cannot skip (found in a real
-  // trial: cc-plugin-sec-default). No answer (a key typed, time up): the verdict stays "ask" and the dialog shows.
-  on('tool.check', async ($, e, next) => {
-    const verdict = await next(e)
-    if (verdict.decision !== 'ask' || e.tool_use_id === undefined) return verdict
-    const answer = await askOnPhone($, rt, { tool_name: e.tool, tool_input: e.input }, next.signal, () => next.budget.remainingMs)
-    if (answer === 'allow') return { ...verdict, decision: 'allow' }
-    if (answer === 'deny') return { ...verdict, decision: 'deny', reason: 'Denied by the owner from the phone (relay).' }
-    return verdict
-  }).catch(($, e, next) => next(e))
-
-  // Claude waits for input (a question) or on something it cannot do itself (blocked) (R21).
-  on('classic.Notification', async ($, e, next) => {
+  // Claude Code waits on the owner (R21): a permission prompt, a question, a dialog. session.state is the engine's own
+  // record, which an org plugin answering classic.Notification or classic.PermissionRequest first cannot skip (found in
+  // a real trial: cc-plugin-sec-default). Notice only: the answer is given at the keyboard (an org plugin refuses a
+  // personal mod's allow, so relay offers no buttons). One message per wait, not one per tool call.
+  on('session.state', async ($, e, next) => {
     const result = await next(e)
-    // A permission prompt has its own message with buttons; a login that worked is no wait.
-    if (e.notification_type === 'permission_prompt' || e.notification_type === 'auth_success') return result
-    const moment = e.notification_type === 'idle_prompt' ? 'question' : 'blocked'
-    sendLater($, rt, { kind: moment, text: claudeText(moment, e.message, where(rt)) })
+    const { now, tell } = waitNotice(e, rt.waitingFor)
+    rt.waitingFor = now
+    if (tell !== undefined) sendLater($, rt, { kind: tell.kind, text: claudeText(tell.kind, tell.detail, where(rt)) })
     return result
   }).catch(($, e, next) => next(e))
 
@@ -850,10 +788,4 @@ export const register: Register = (on, options) => {
     else if (e.reason === 'answer' && e.durationMs >= rt.settings.doneAfterMs) sendLater($, rt, { kind: 'done', text: claudeText('done', e.answer, where(rt)) })
     return result
   }).catch(($, e, next) => next(e))
-
-  // A key typed at the keyboard: a permission waiting on the phone is the keyboard's again.
-  on('prompt.edit', ($, e, next) => {
-    rt.typed = true
-    return next(e)
-  })
 }

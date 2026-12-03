@@ -70,9 +70,10 @@ export function detailOf(input: unknown): string {
 export const permissionText = (tool: string, detail: string, where: Where): string =>
   [`${GLYPH.permission} Claude asks to use ${tool}`, ...(detail === '' ? [] : [detail]), footer(where)].join('\n')
 
-/** Claude Code's own moments: blocked, waiting for input, a long turn done, a turn failed (R21). */
-export function claudeText(moment: 'blocked' | 'question' | 'done' | 'failed', text: string, where: Where): string {
+/** Claude Code's own moments: a permission or input waited on, blocked, a long turn done, a turn failed (R21). */
+export function claudeText(moment: 'permission' | 'blocked' | 'question' | 'done' | 'failed', text: string, where: Where): string {
   const head = {
+    permission: `${GLYPH.permission} Claude needs your OK at the keyboard`,
     blocked: `${GLYPH.blocked} Claude is blocked`,
     question: `${GLYPH.question} Claude is waiting for you`,
     done: `${GLYPH.done} Claude finished`,
