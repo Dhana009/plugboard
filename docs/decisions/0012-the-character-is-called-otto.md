@@ -100,5 +100,11 @@ The same decision is recorded for the website as its
 
 **Assumptions:**
 
-- Assumption: people who met the name Patch on the sample page or in the hub follow the change without confusion,
-  since his role and voice stay the same.
+- Assumption: Otto is said and spelled the same in English, German, Spanish, Italian, French, Hindi, Telugu and
+  Japanese. Checked from general knowledge only (2026-12-03), not with native speakers; to confirm, one native speaker
+  per language says the name aloud and writes it.
+- Assumption: Otto has no unfortunate meaning in those languages. The meanings known: Italian "eight", Japanese "husband"
+  (夫), a German shop brand; none is rude or clashes with a friendly operator. Checked the same way, with the same
+  confirmation step.
+- Assumption: people who met the name Patch follow the change, since his role and voice stay the same and CHARACTER.md
+  notes the rename. We would notice confusion as GitHub issues or messages that still ask about "Patch"; none so far.
