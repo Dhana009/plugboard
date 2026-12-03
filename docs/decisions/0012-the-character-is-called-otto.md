@@ -56,8 +56,9 @@ a research page with these six names, the naming guidance and a pick for each re
 
 ### Confirmation
 
-`git grep -w Patch` finds the old name only in `docs/decisions/` and `docs/design/`; CHARACTER.md, README.md,
-`site/index.html` and `mods/mods-hub` say Otto, and CHARACTER.md notes the rename.
+`git grep -l -w Patch` (run 2026-12-03) returns 8 files, each expected: the rename note in CHARACTER.md ("He was
+called Patch until 2026-12-03"), decisions 0002 and 0003, this record, the decisions index, and the three hub design
+pages in `docs/design/`. README.md, `site/index.html` and `mods/mods-hub` return no match and say Otto.
 
 ## Pros and Cons of the Options
 
