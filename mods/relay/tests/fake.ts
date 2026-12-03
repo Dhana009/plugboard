@@ -198,6 +198,8 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('command.register', (_$, e) => ({ value: { command: e.name } }))
   on('command.list', () => ({ value: [] }))
+  // turn.complete is a notice to plugins: the engine's own result is empty.
+  on('turn.complete', (_$, e) => ({ text: (e as { answer?: string }).answer ?? '' }) as never)
   on('prompt.submit', (_$, e) => {
     if (e.origin.kind === 'plugin') seen.submitted.push({ text: e.text, asUser: (e.origin as { asUser?: boolean }).asUser === true })
     return { text: e.text }
@@ -206,8 +208,6 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('classic.PermissionRequest', () => ({}))
   on('classic.Notification', () => ({}))
-  on('classic.Stop', () => ({}))
-  on('classic.StopFailure', () => ({}))
   on('ui.log', (_$, e) => {
     seen.logs.push({ text: e.text, to: e.to ?? 'transcript' })
     return { value: undefined }

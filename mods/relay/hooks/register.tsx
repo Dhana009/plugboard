@@ -837,22 +837,14 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // A main-chat turn ends: "done" once it ran at least doneAfterSeconds (R21, R14).
-  on('classic.Stop', async ($, e, next) => {
+  // A main-chat turn ends (turn.complete, the engine's own event: an org plugin answering classic.Stop first cannot
+  // skip it). "done" once it ran at least doneAfterSeconds; "failed" when an API error ended it, whatever its length (R21).
+  on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    const startedAt = rt.turnStartedAt
+    if (e.agentId !== undefined) return result
     rt.turnStartedAt = undefined
-    if (e.stop_hook_active || startedAt === undefined) return result
-    if ((await $.clock.now()) - startedAt >= rt.settings.doneAfterMs) sendLater($, rt, { kind: 'done', text: claudeText('done', e.last_assistant_message ?? '', where(rt)) })
-    return result
-  }).catch(($, e, next) => next(e))
-
-  // A turn ends in an error: "done or failed", whatever its length (R21).
-  on('classic.StopFailure', async ($, e, next) => {
-    const result = await next(e)
-    rt.turnStartedAt = undefined
-    const detail = [String(e.error), e.error_details ?? ''].filter(part => part !== '').join(': ')
-    sendLater($, rt, { kind: 'done', text: claudeText('failed', detail, where(rt)) })
+    if (e.reason === 'error') sendLater($, rt, { kind: 'done', text: claudeText('failed', e.answer, where(rt)) })
+    else if (e.reason === 'answer' && e.durationMs >= rt.settings.doneAfterMs) sendLater($, rt, { kind: 'done', text: claudeText('done', e.answer, where(rt)) })
     return result
   }).catch(($, e, next) => next(e))
 
