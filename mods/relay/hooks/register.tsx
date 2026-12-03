@@ -396,6 +396,8 @@ async function startPolling($: EngineInterface, rt: Runtime, bot: Bot): Promise<
     offset: typeof saved.offset === 'string' ? saved.offset : '',
     seen: Array.isArray(saved.seen) ? saved.seen.map(String) : [],
     candidates: Array.isArray(saved.candidates) ? (saved.candidates.filter(isRecord) as { id: string; name: string }[]) : [],
+    // Open note boxes survive a restart: a note typed into one later is still saved on its message (R23).
+    notes: isRecord(saved.notes) ? Object.fromEntries(Object.entries(saved.notes).filter(([, id]) => typeof id === 'string')) as Record<string, string> : {},
   }
   bot.lead.epoch += 1
   schedulePoll($, rt, bot, 0)
