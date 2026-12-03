@@ -70,7 +70,7 @@ test('R6: a reply is saved as a note on the message it answers, with who sent th
 
 // Guards: a plugin's message offers no way to like, dislike or note it from the phone, or a tap, a note or a reaction
 // is not kept with the message (and the notice) it was on.
-test('R23: 👍, 👎, 📝 Note and reactions on a plugin\'s notice are saved on that message', { plugins, options: ALL }, async ($, on) => {
+test('R23: 👍, 👎, 📝 Note and reactions on a plugin\'s notice are saved on that message', { plugins, options: { ...ALL, feedback: true } }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await lead($, seen)
@@ -93,8 +93,8 @@ test('R23: 👍, 👎, 📝 Note and reactions on a plugin\'s notice are saved o
   expect(seen.submitted).toEqual([])
 })
 
-// Guards: an owner who does not want buttons gets them under every notice anyway.
-test('R23: with feedback off, notices carry no buttons; a reply is still kept', { plugins, options: { ...ALL, feedback: false } }, async ($, on) => {
+// Guards: an owner who never asked for buttons gets them under every notice.
+test('R23: feedback is off by default: notices carry no buttons; a reply is still kept', { plugins, options: ALL }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await lead($, seen)

@@ -55,7 +55,7 @@ All of them are in `/config` under relay, and on the hub's Home tab. Every kind 
 | `done` | A long turn finished, a turn failed, or a plugin reports a result. | `always` |
 | `notice` | Any other notice a plugin sends through the hub. | `off` |
 | `doneAfterSeconds` | A turn shorter than this sends no "done" message (a failed turn always does). Default `60`. | `300` |
-| `feedback` | 👍, 👎 and 📝 Note under plugins' notices. Notes and reactions are saved either way. Default on. | `false` |
+| `feedback` | 👍, 👎 and 📝 Note under plugins' notices. Notes and reactions are saved either way. Default off. | `true` |
 | `telegramToken` | The default bot's token, for every project. Secret. | `7212345678:AAH3k...` |
 | `telegramProjectTokens` | Bots for some projects: `<folder>=<token>` pairs, comma-separated. A session whose folder is inside one uses that bot; every other session uses the default. Secret. | `/Users/dana/shop=7311111111:AAF...,/Users/dana/blog=7322222222:AAG...` |
 | `telegramOwnerId` | Your numeric Telegram user id. The only one whose replies and taps count. | `5512345678` |
@@ -127,7 +127,7 @@ good" on another. relay keeps each mark with its message; the agent (or you) rea
   ```
 
   `kind` is `note`, `tap` or `reaction`; `notice` is the hub notice the message carried, so a plugin finds the
-  feedback on its own messages. Turn the buttons off with `feedback`; notes and reactions are still kept.
+  feedback on its own messages. The buttons are off until you turn on `feedback`; notes and reactions are kept either way.
 
 ## Permissions
 * **Permissions are not answered from the phone.** Where an organization's required plugin (such as

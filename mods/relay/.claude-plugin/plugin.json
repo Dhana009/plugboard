@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Reaches you on your phone (Telegram first) when an agent in any project needs you: a permission waiting at the keyboard, questions, blocks, finished jobs and plugins' notices, each kind off until you turn it on; your replies go back to the session that asked.",
   "author": {
     "name": "Dhana009",
@@ -98,7 +98,7 @@
       "type": "boolean",
       "title": "Feedback buttons",
       "description": "👍, 👎 and 📝 Note under plugins' notices. Your notes (replies), taps and emoji reactions on relay's messages are saved in relay's feedback file, never sent to Claude.",
-      "default": true
+      "default": false
     },
     "telegramToken": {
       "type": "string",
