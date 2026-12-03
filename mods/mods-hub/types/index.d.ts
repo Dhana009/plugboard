@@ -201,7 +201,7 @@ export type ModsPanelView = {
   openChannel: string | null
   /** Home's More: the channels and where notices go (docs/decisions/0003). */
   isHomeMoreOpen?: boolean
-  /** Every one of Patch's cards, not only the first two. */
+  /** Every one of Otto's cards, not only the first two. */
   isAllCards?: boolean
   /** Keys of the cards put aside with Later or Got it. */
   later?: string[]

@@ -3,7 +3,7 @@
 **The base that Claude Code features plug into.** Install it once: you get one panel with tabs, and a contract any
 feature uses to show its tab, share facts and send notices. A feature plugs in and never builds its own screen again.
 
-> **Patch**, plugboard's operator: "Plug it in. I'll give it a tab." ([who Patch is](CHARACTER.md)) · Page: https://dhana009.github.io/plugboard/
+> **Otto**, plugboard's operator: "Plug it in. I'll give it a tab." ([who Otto is](CHARACTER.md)) · Page: https://dhana009.github.io/plugboard/
 
 > **Built on [claude-mods](https://github.com/Plagemes/claude-mods) by [Plagemes](https://github.com/plagemes) and
 > contributors** (MIT). The hub, its contract and its design are their work; this repository keeps their commit
@@ -51,7 +51,7 @@ Every claude-mods mod plugs in unchanged: the hub keeps its name `mods-hub` and 
 | `scripts/` | `sync-shared.mjs` (copies shared code), `check-render.mjs` (checks a feature's panel drawing) |
 | `docs/` | the contract, the architecture and the design language (all by Plagemes); ours: `PLUG_IN.md` (plug in from your own repository), `decisions/`, `design/` |
 | `site/` | the sample page, published to GitHub Pages by `.github/workflows/pages.yml` |
-| `CHARACTER.md` | who plugboard is: Patch, its voice and sample lines |
+| `CHARACTER.md` | who plugboard is: Otto, its voice and sample lines |
 
 ## Credits and license
 

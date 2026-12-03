@@ -177,9 +177,9 @@ export function tabLayout<T extends { id: string; title: string }>(
 }
 
 
-// ── What needs the person (Patch's cards, docs/decisions/0003) ─────────────────────────────────────
+// ── What needs the person (Otto's cards, docs/decisions/0003) ─────────────────────────────────────
 
-/** One thing that needs the person: Patch's sentence, a dim detail, and the fix (none: only "Got it"). */
+/** One thing that needs the person: Otto's sentence, a dim detail, and the fix (none: only "Got it"). */
 export type NeedsYou = {
   key: string
   level: 'error' | 'warning'

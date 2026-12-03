@@ -1134,7 +1134,7 @@ const NARROW_COLUMNS = 64
 const CHANNEL_CONTROLS = 26
 /** The same without Set up: `[ On ] [ Off ]`. */
 const CHANNEL_SWITCH = 15
-/** Patch's cards shown before "+N more" (docs/decisions/0003). */
+/** Otto's cards shown before "+N more" (docs/decisions/0003). */
 const CARDS_SHOWN = 2
 /** Features with quick settings shown before "+N more features". */
 const FEATURES_SHOWN = 4
@@ -1536,7 +1536,7 @@ function drawSetting($: EngineInterface, e: RenderInput<'Pane'>, look: Look, set
 }
 
 /**
- * One of Patch's cards: what needs the person in one sentence, a dim detail of two lines at most, then its fix and
+ * One of Otto's cards: what needs the person in one sentence, a dim detail of two lines at most, then its fix and
  * Later (Got it, when there is nothing to fix here). Framed in the colour of its level (docs/decisions/0003).
  */
 function drawCard($: EngineInterface, e: RenderInput<'Pane'>, look: Look, item: NeedsYou): RenderElement {

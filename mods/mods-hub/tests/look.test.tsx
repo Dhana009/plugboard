@@ -378,7 +378,7 @@ for (const { surface, columns, label } of WIDE) {
   })
 }
 
-// ── Home: Patch's cards, the problems line and More (docs/decisions/0003) ──────────────────────────
+// ── Home: Otto's cards, the problems line and More (docs/decisions/0003) ──────────────────────────
 
 describe('what needs you', () => {
   const channel = (id: string, status: ModsChannel['status'], detail?: string): ModsChannel => ({ id, title: id, owner: `${id}-bridge`, audience: 'me', delivery: 'push', status, ...(detail === undefined ? {} : { detail }), at: NOON }) as ModsChannel
