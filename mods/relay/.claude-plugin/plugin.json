@@ -1,0 +1,114 @@
+{
+  "name": "relay",
+  "version": "0.1.0",
+  "description": "Reaches you on your phone (Telegram first) when an agent in any project needs you: permissions with Allow and Deny, questions, blocks, finished jobs and plugins' notices, each kind off until you turn it on; your replies go back to the session that asked.",
+  "author": {
+    "name": "Dhana009",
+    "url": "https://github.com/Dhana009"
+  },
+  "homepage": "https://github.com/Dhana009/plugboard/tree/main/mods/relay",
+  "repository": "https://github.com/Dhana009/plugboard",
+  "license": "MIT",
+  "keywords": [
+    "plugboard",
+    "claude-mods",
+    "channel",
+    "telegram",
+    "notifications",
+    "permissions"
+  ],
+  "dependencies": [
+    "mods-hub"
+  ],
+  "types": "./types/index.d.ts",
+  "network": { "hosts": ["api.telegram.org"] },
+  "userConfig": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Relay on",
+      "description": "The main switch: off holds back every message, whatever the kinds say.",
+      "default": false
+    },
+    "permission": {
+      "type": "string",
+      "title": "Permissions",
+      "description": "Claude Code asks to use a tool: the exact command or file, with Allow and Deny buttons. off, always, or away (only while the hub says you are away).",
+      "options": [
+        "off",
+        "always",
+        "away"
+      ],
+      "default": "off"
+    },
+    "blocked": {
+      "type": "string",
+      "title": "Blocked",
+      "description": "Claude waits on something it cannot do itself, or a plugin reports risk.blocked or error.repeated. off, always or away.",
+      "options": [
+        "off",
+        "always",
+        "away"
+      ],
+      "default": "off"
+    },
+    "question": {
+      "type": "string",
+      "title": "Questions",
+      "description": "Claude waits for your input, or a plugin asks (hubNotify kind: question). off, always or away.",
+      "options": [
+        "off",
+        "always",
+        "away"
+      ],
+      "default": "off"
+    },
+    "done": {
+      "type": "string",
+      "title": "Done or failed",
+      "description": "A long turn finished or a turn failed, or a plugin reports a topic ending in .result, .finished or .failed. off, always or away.",
+      "options": [
+        "off",
+        "always",
+        "away"
+      ],
+      "default": "off"
+    },
+    "notice": {
+      "type": "string",
+      "title": "Other notices",
+      "description": "Any other notice a plugin sends through the hub. off, always or away.",
+      "options": [
+        "off",
+        "always",
+        "away"
+      ],
+      "default": "off"
+    },
+    "doneAfterSeconds": {
+      "type": "number",
+      "title": "Done after (seconds)",
+      "description": "A turn shorter than this sends no \"done\" message (a failed turn always does).",
+      "default": 60
+    },
+    "telegramToken": {
+      "type": "string",
+      "title": "Telegram bot token",
+      "description": "The token @BotFather gave your bot: the default bot for every project.",
+      "sensitive": true,
+      "default": ""
+    },
+    "telegramProjectTokens": {
+      "type": "string",
+      "title": "Telegram project bots",
+      "description": "Bots for some projects: <folder>=<token> pairs, comma-separated, like /Users/me/shop=123:ABC. A session in that folder uses that bot; others use the default.",
+      "sensitive": true,
+      "default": ""
+    },
+    "telegramOwnerId": {
+      "type": "string",
+      "title": "Your Telegram user id",
+      "description": "Your numeric Telegram user id: only its replies and taps reach a session. /relay setup lists the ids that wrote to your bot.",
+      "default": ""
+    }
+  }
+}

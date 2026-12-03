@@ -18,6 +18,16 @@
         "name": "Plagemes",
         "url": "https://github.com/plagemes"
       }
+    },
+    {
+      "name": "relay",
+      "source": "./mods/relay",
+      "description": "Reaches you on Telegram when an agent in any project needs you; replies and permission taps go back to the session that asked.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Dhana009",
+        "url": "https://github.com/Dhana009"
+      }
     }
   ]
 }

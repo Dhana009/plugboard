@@ -1,0 +1,50 @@
+/**
+ * The fixed numbers and names of the core, in one place (the owner's settings live in plugin.json's userConfig and
+ * are read by settings.ts; an app's own numbers, like Telegram's address, live in its adapter).
+ * The lease and liveness numbers are Plagemes', claude-mods telegram-bridge (MIT), kept as the design says.
+ */
+
+/** The mod's name, as the hub and the debug log know it. */
+export const NAME = 'relay'
+
+/** Where relay keeps its files, under the person's home: one writer per file. */
+export const STATE_DIR = '.claude/plugboard/relay'
+
+/** Each session writes its heartbeat file this often, and the leader renews its lease. */
+export const HEARTBEAT_MS = 10_000
+/** A lease this stale is taken over by another session. */
+export const LEASE_STALE_MS = 30_000
+/** A session whose heartbeat is older than this has ended (R7). */
+export const LIVE_MS = 45_000
+/** Each session reads its inbox this often. */
+export const INBOX_MS = 2_000
+
+/** Start-up waits this long after session.start has returned, so a session's start never waits on the network. */
+export const START_DELAY_MS = 400
+
+/** Every app call but the long poll gives up after this (R19: answer within 5 s). */
+export const CALL_TIMEOUT_MS = 5_000
+/** How long one long poll waits for news, and the cap of the call that carries it. */
+export const POLL_WAIT_SECONDS = 25
+export const POLL_TIMEOUT_MS = 30_000
+/** The pause between two polls, and the longest pause after failures (doubling from the first). */
+export const POLL_GAP_MS = 500
+export const POLL_BACKOFF_FIRST_MS = 5_000
+export const POLL_BACKOFF_MAX_MS = 5 * 60_000
+
+/** How long a permission waits for a tap before the dialog is the keyboard's alone (Plagemes: 10 minutes). */
+export const PERMISSION_WAIT_MS = 10 * 60_000
+/** The pause between two looks at the inbox while a permission waits. */
+export const PERMISSION_PACE_MS = 1_000
+
+/** How many log lines each session keeps, how many sent and held messages /relay status shows. */
+export const LOG_KEEP = 50
+export const STATUS_SHOWS = 5
+/** How many sent message ids a session remembers for reply routing, and update keys the leader remembers. */
+export const SENT_KEEP = 300
+export const SEEN_KEEP = 2_000
+/** How many strangers /relay setup lists (id and name only). */
+export const CANDIDATES_KEEP = 5
+
+/** The longest text kept of a body or a command shown in a message, before the app's own limit. */
+export const TEXT_KEEP = 3_000
