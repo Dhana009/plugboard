@@ -149,6 +149,19 @@ good" on another. relay keeps each mark with its message; the agent (or you) rea
 When a message cannot be sent (no network, a rejected token), the sending session's terminal shows one line, such as
 `relay: not delivered (question): Telegram rejected the token (401)`.
 
+## Which chat sent it
+
+Every message starts with the chat it comes from, `[project · chat title]`, so with five chats running you see at a
+glance which one is blocked or done:
+
+```
+[relay-try · Relay feedback work]
+⛔ Claude is blocked
+```
+
+The title is the one you gave the chat, else the one Claude Code gave it, read from the chat's own history; a chat
+with no title yet shows the project alone. A plugin's message adds who sent it: `[shop · Fix checkout] · from ci-watch`.
+
 ## Several projects and sessions
 
 Many sessions can run at once. For each bot one session reads Telegram's updates (Telegram allows one reader per bot)

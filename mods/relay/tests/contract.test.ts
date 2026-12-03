@@ -26,5 +26,5 @@ test('R5: every row of the kinds table, sent through hubNotify, arrives as its k
   await lead($, seen)
   for (const [index, row] of ROWS.entries()) await hubNotify($, { level: 'info', title: `row ${index}`, ...row.input })
   await seen.clock.advance(100)
-  expect(sentTo(seen).map(one => one.text.split('\n')[0])).toEqual(ROWS.map((row, index) => `${row.glyph} row ${index}`))
+  expect(sentTo(seen).map(one => one.text.split('\n')[1])).toEqual(ROWS.map((row, index) => `${row.glyph} row ${index}`))
 })

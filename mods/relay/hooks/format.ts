@@ -29,9 +29,28 @@ export const oneLine = (text: string, max: number): string => {
 /** Shortens a long text, saying it was cut. */
 export const cap = (text: string, max = TEXT_KEEP): string => (text.length <= max ? text : `${text.slice(0, max - 14).trimEnd()} …(truncated)`)
 
-/** Who sent a message: the project and the session (R2). */
-export type Where = { project: string; session: string }
-const footer = (where: Where): string => `— ${where.project} · session ${where.session.slice(0, 8)}`
+/** Who sent a message: the project, the session and the chat's title when it has one (R2). */
+export type Where = { project: string; session: string; title?: string }
+/** The first line of every message: which chat it is, `[project · chat title]`, so several chats are told apart at a glance. */
+export const label = (where: Where): string => `[${where.project}${where.title === undefined || where.title === '' ? '' : ` · ${oneLine(where.title, 60)}`}]`
+
+/**
+ * The chat's title from its transcript's text: the newest title the person gave it (`custom-title`), else the newest
+ * one Claude Code gave it (`ai-title`); undefined when it has none yet.
+ */
+export function pickTitle(transcript: string): string | undefined {
+  const last = (re: RegExp): string | undefined => {
+    let found: string | undefined
+    for (const match of transcript.matchAll(re)) found = match[1]
+    if (found === undefined) return undefined
+    try {
+      return (JSON.parse(`"${found}"`) as string).trim() || undefined
+    } catch {
+      return undefined
+    }
+  }
+  return last(/"customTitle":"((?:[^"\\]|\\.)*)"/g) ?? last(/"aiTitle":"((?:[^"\\]|\\.)*)"/g)
+}
 
 const GLYPH: Record<RelayKind, string> = { permission: '🔐', blocked: '⛔', question: '❓', done: '✅', notice: '🔔' }
 
@@ -39,10 +58,9 @@ const GLYPH: Record<RelayKind, string> = { permission: '🔐', blocked: '⛔', q
 export function noticeText(kind: RelayKind, notice: { level: string; title: string; body?: string; url?: string; source: string; topic?: string }, where: Where): string {
   const isFailure = kind === 'done' && (notice.level === 'error' || notice.level === 'critical' || (notice.topic ?? '').endsWith('.failed'))
   const glyph = isFailure ? '❌' : notice.level === 'critical' ? '🚨' : GLYPH[kind]
-  const lines = [`${glyph} ${notice.title}`]
+  const lines = [`${label(where)} · from ${notice.source}`, `${glyph} ${notice.title}`]
   if (notice.body !== undefined && notice.body.trim() !== '') lines.push(cap(notice.body.trim()))
   if (notice.url !== undefined && notice.url !== '') lines.push(notice.url)
-  lines.push(`${footer(where)} · from ${notice.source}`)
   return lines.join('\n')
 }
 
@@ -68,7 +86,7 @@ export function detailOf(input: unknown): string {
 
 /** A permission Claude Code asks for, with the buttons' meaning in words. */
 export const permissionText = (tool: string, detail: string, where: Where): string =>
-  [`${GLYPH.permission} Claude asks to use ${tool}`, ...(detail === '' ? [] : [detail]), footer(where)].join('\n')
+  [label(where), `${GLYPH.permission} Claude asks to use ${tool}`, ...(detail === '' ? [] : [detail])].join('\n')
 
 /** Claude Code's own moments: a permission or input waited on, blocked, a long turn done, a turn failed (R21). */
 export function claudeText(moment: 'permission' | 'blocked' | 'question' | 'done' | 'failed', text: string, where: Where): string {
@@ -79,7 +97,7 @@ export function claudeText(moment: 'permission' | 'blocked' | 'question' | 'done
     done: `${GLYPH.done} Claude finished`,
     failed: '❌ Claude stopped on an error',
   }[moment]
-  return [head, ...(text.trim() === '' ? [] : [cap(text.trim())]), footer(where)].join('\n')
+  return [label(where), head, ...(text.trim() === '' ? [] : [cap(text.trim())])].join('\n')
 }
 
 /** What the chat says back to the owner. */
@@ -96,5 +114,5 @@ export const SAY = {
   noteSaved: '✅ Note saved.',
   notePrompt: (about: string): string => `📝 Your note on: ${about.split('\n')[0]?.slice(0, 80) ?? 'this message'}`,
   notePlaceholder: 'Your note',
-  test: (where: Where): string => `👋 Test from relay: this chat will get the kinds you switched on.\n${footer(where)}`,
+  test: (where: Where): string => `${label(where)}\n👋 Test from relay: this chat will get the kinds you switched on.`,
 } as const

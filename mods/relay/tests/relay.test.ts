@@ -14,17 +14,17 @@ test('R1: a plugin that knows no Telegram reaches the owner through the hub', { 
   await lead($, seen)
   await hubNotify($, { level: 'info', title: 'hello', kind: 'question' })
   await seen.clock.advance(100)
-  expect(sentTo(seen).map(one => one.text.split('\n')[0])).toEqual(['❓ hello'])
+  expect(sentTo(seen).map(one => one.text.split('\n')[1])).toEqual(['❓ hello'])
 })
 
 // Guards: a message arrives but the owner cannot tell which project and session it came from.
-test('R2: every message names its project and session', { plugins, options: ALL }, async ($, on) => {
+test('R2: every message starts with the chat it comes from', { plugins, options: ALL }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await lead($, seen)
   await hubNotify($, { level: 'warning', title: 'Tests are red', body: '3 failed' })
   await seen.clock.advance(100)
-  expect(sentTo(seen)[0]?.text).toContain(`— shop · session ${ME.slice(0, 8)} · from sender`)
+  expect(sentTo(seen)[0]?.text.split('\n')[0]).toBe('[shop] · from sender')
 })
 
 // R5's contract check (the kinds table) lives in contract.test.ts; R20's in telegram.test.ts.
@@ -42,7 +42,7 @@ test('R21: Claude Code\'s own moments are sent by relay itself', { plugins, opti
   await $.turn.complete({ turnId: 't2', reason: 'answer', answer: 'Short answer.', durationMs: 5_000, isAborted: false } as never)
   await $.turn.complete({ turnId: 't3', reason: 'error', answer: 'rate_limit: 429 from the API', durationMs: 100, isAborted: false } as never)
   await seen.clock.advance(100)
-  const heads = sentTo(seen).map(one => one.text.split('\n').slice(0, 2).join(' | '))
+  const heads = sentTo(seen).map(one => one.text.split('\n').slice(1, 3).join(' | '))
   expect(heads).toEqual([
     '✅ Claude finished | Shipped v2.',
     '❌ Claude stopped on an error | rate_limit: 429 from the API',
@@ -216,8 +216,8 @@ test('R14: a kind switched off is held back, with its reason in /relay status', 
   await seen.clock.advance(100)
   expect(sendMessages(seen)).toEqual([])
   const status = await relay($, 'status')
-  expect(status).toMatch(/done: ✅ CI passed .* — done is off/)
-  expect(status).toMatch(/done: ✅ Claude finished All done\. .* — done is off/)
+  expect(status).toMatch(/done: \[shop\] · from sender ✅ CI passed — done is off/)
+  expect(status).toMatch(/done: \[shop\] ✅ Claude finished All done\. — done is off/)
 })
 
 // Guards: the main switch is off and messages still go out.
@@ -242,7 +242,7 @@ test('R16: an away-only kind waits for the hub to say the owner is away', { plug
   hub.mode = { ...hub.mode, presence: 'away' }
   await hubNotify($, { level: 'info', title: 'Which branch, now?', kind: 'question' })
   await seen.clock.advance(100)
-  expect(sentTo(seen).map(one => one.text.split('\n')[0])).toEqual(['❓ Which branch, now?'])
+  expect(sentTo(seen).map(one => one.text.split('\n')[1])).toEqual(['❓ Which branch, now?'])
 })
 
 // ── Safety and failures ──────────────────────────────────────────────────────────────────────────────

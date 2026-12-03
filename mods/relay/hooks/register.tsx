@@ -12,6 +12,8 @@ import {
   INBOX_MS,
   LOG_KEEP,
   NOTES_KEEP,
+  TITLE_EVERY_MS,
+  TITLE_TAIL_BYTES,
   NAME,
   PERMISSION_PACE_MS,
   POLL_GAP_MS,
@@ -21,7 +23,7 @@ import {
   STATE_DIR,
   STATUS_SHOWS,
 } from './constants'
-import { SAY, claudeText, mask, noticeText, oneLine } from './format'
+import { SAY, claudeText, mask, noticeText, oneLine, pickTitle } from './format'
 import type { Where } from './format'
 import { decide, kindOf, waitNotice } from './kinds'
 import { backoff, isLeaseTaken, leaseAction, parseLease, remember } from './lease'
@@ -77,6 +79,9 @@ type Runtime = {
   waiting: Set<string>
   answers: Map<string, 'allow' | 'deny'>
   requestSeq: number
+  /** The chat's title for the label, read from its transcript at most once a minute (TITLE_EVERY_MS). */
+  title: string | undefined
+  titleAt: number
   /** What the session waits on now (session.state), so each wait sends one message. */
   waitingFor: string | undefined
   turnStartedAt: number | undefined
@@ -111,6 +116,8 @@ const newRuntime = (options: Readonly<Record<string, unknown>>): Runtime => {
     answers: new Map(),
     requestSeq: 0,
     waitingFor: undefined,
+    title: undefined,
+    titleAt: 0,
     turnStartedAt: undefined,
     doneFrom: {},
     doneKeys: [],
@@ -136,7 +143,23 @@ const paths = {
   feedback: (rt: Runtime, bot: Bot): string => `${rt.dir}/feedback/${bot.key}.jsonl`,
 }
 
-const where = (rt: Runtime): Where => ({ project: rt.project, session: rt.me })
+const where = (rt: Runtime): Where => ({ project: rt.project, session: rt.me, ...(rt.title === undefined ? {} : { title: rt.title }) })
+
+/** Reads the chat's title from the end of its transcript (TITLE_TAIL_BYTES), at most once a minute. Never throws. */
+async function refreshTitle($: EngineInterface, rt: Runtime): Promise<void> {
+  const now = await $.clock.now()
+  if (now - rt.titleAt < TITLE_EVERY_MS) return
+  rt.titleAt = now
+  try {
+    const path = (await $.session.info()).transcriptPath
+    if (path === undefined || path === '') return
+    const size = (await $.fs.stat(path)).size
+    const text = await $.fs.read(path, { offset: Math.max(0, size - TITLE_TAIL_BYTES), length: TITLE_TAIL_BYTES })
+    rt.title = pickTitle(text) ?? rt.title
+  } catch (error) {
+    $.ui.log(`${NAME}: could not read the chat's title: ${messageOf(error)}`, { to: 'debug' })
+  }
+}
 const tokensOf = (rt: Runtime): string[] => [...new Set([...rt.bots.map(bot => bot.token), ...ADAPTERS.flatMap(adapter => allTokens(readBot(rt.options, adapter.id)).map(one => one.token))])]
 /** The bot Claude Code's own moments go through: the first app with a token. */
 const homeBot = (rt: Runtime): Bot | undefined => rt.bots[0]
@@ -302,6 +325,7 @@ async function flushOutbox($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.isSending) return
   rt.isSending = true
   try {
+    await refreshTitle($, rt)
     for (let item = rt.outbox.shift(); item !== undefined; item = rt.outbox.shift()) {
       const kind = kindOf(item.notice)
       const buttons = rt.settings.feedback ? FEEDBACK_BUTTONS.map(([label, value]) => ({ label, data: feedbackData(item.notice.id, value) })) : undefined
@@ -794,6 +818,7 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     const { now, tell } = waitNotice(e, rt.waitingFor)
     rt.waitingFor = now
+    if (tell !== undefined) await refreshTitle($, rt)
     if (tell !== undefined) sendLater($, rt, { kind: tell.kind, text: claudeText(tell.kind, tell.detail, where(rt)) })
     return result
   }).catch(($, e, next) => next(e))
@@ -809,6 +834,7 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     if (e.agentId !== undefined) return result
     rt.turnStartedAt = undefined
+    if (e.reason === 'error' || (e.reason === 'answer' && e.durationMs >= rt.settings.doneAfterMs)) await refreshTitle($, rt)
     if (e.reason === 'error') sendLater($, rt, { kind: 'done', text: claudeText('failed', e.answer, where(rt)) })
     else if (e.reason === 'answer' && e.durationMs >= rt.settings.doneAfterMs) sendLater($, rt, { kind: 'done', text: claudeText('done', e.answer, where(rt)) })
     return result

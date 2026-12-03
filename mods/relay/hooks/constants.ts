@@ -45,6 +45,9 @@ export const SENT_KEEP = 300
 export const SEEN_KEEP = 2_000
 /** How many open note boxes the leader remembers (the box's message id and the message the note is about). */
 export const NOTES_KEEP = 50
+/** The chat's title is read from the last this-many bytes of its transcript, at most once a minute. */
+export const TITLE_TAIL_BYTES = 512 * 1024
+export const TITLE_EVERY_MS = 60_000
 /** How many strangers /relay setup lists (id and name only). */
 export const CANDIDATES_KEEP = 5
 
