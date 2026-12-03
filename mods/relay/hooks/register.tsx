@@ -813,13 +813,16 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   // Claude Code asks for a permission (R8, R21): ask the owner too, when the permission kind lets it.
-  on('classic.PermissionRequest', async ($, e, next) => {
-    const answer = await next(e)
-    if (answer.decision !== undefined) return answer
-    const verdict = await askOnPhone($, rt, e, next.signal, () => next.budget.remainingMs)
-    if (verdict === 'allow') return { ...answer, decision: { behavior: 'allow' } }
-    if (verdict === 'deny') return { ...answer, decision: { behavior: 'deny', message: 'Denied by the owner from the phone (relay).' } }
-    return answer
+  // A tool call that needs a person (tool.check's verdict is "ask"): ask the phone first (R8). tool.check is the
+  // engine's own chain, which an org plugin answering classic.PermissionRequest first cannot skip (found in a real
+  // trial: cc-plugin-sec-default). No answer (a key typed, time up): the verdict stays "ask" and the dialog shows.
+  on('tool.check', async ($, e, next) => {
+    const verdict = await next(e)
+    if (verdict.decision !== 'ask' || e.tool_use_id === undefined) return verdict
+    const answer = await askOnPhone($, rt, { tool_name: e.tool, tool_input: e.input }, next.signal, () => next.budget.remainingMs)
+    if (answer === 'allow') return { ...verdict, decision: 'allow' }
+    if (answer === 'deny') return { ...verdict, decision: 'deny', reason: 'Denied by the owner from the phone (relay).' }
+    return verdict
   }).catch(($, e, next) => next(e))
 
   // Claude waits for input (a question) or on something it cannot do itself (blocked) (R21).

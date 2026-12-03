@@ -206,7 +206,8 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
   })
   on('prompt.edit', (_$, e) => ({ text: e.text + e.inputText, cursor: e.cursor + e.inputText.length }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
-  on('classic.PermissionRequest', () => ({}))
+  // tool.check beneath relay: the engine's verdict for a call no rule allows is "ask" (a person decides).
+  on('tool.check', () => ({ decision: 'ask' }) as never)
   on('classic.Notification', () => ({}))
   on('ui.log', (_$, e) => {
     seen.logs.push({ text: e.text, to: e.to ?? 'transcript' })

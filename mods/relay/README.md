@@ -117,6 +117,11 @@ background, so a plugin is never held up by Telegram.
   request back from the phone; so does the dialog being answered there.
 * A permission waits for your tap for up to 10 minutes. When it is answered at the keyboard, or the wait ends, the
   buttons come off the message.
+* relay asks at `tool.check`, the moment Claude Code decides a call needs a person, before the dialog shows. While it
+  waits on the phone, the dialog waits too; type any key at the keyboard and the dialog takes over. So set
+  `permission` to `away` unless you want every ask on the phone first.
+* Where an organization's required plugin answers Claude Code's `Notification` event first, the "question" and
+  "blocked" moments Claude Code raises itself cannot reach relay; questions plugins send through the hub still do.
 
 ## Commands
 
@@ -184,7 +189,7 @@ To add an app that polls and has buttons, write `hooks/adapters/<app>.ts` behind
 
 relay is built on ideas and code from [Plagemes](https://github.com/plagemes)' **telegram-bridge** in
 [claude-mods](https://github.com/Plagemes/claude-mods) (MIT): one reader per bot with a lease, inbox files with one
-writer per file, reply routing by the sent message's id, the `classic.PermissionRequest` wait with a per-request id,
+writer per file, reply routing by the sent message's id, the permission wait with a per-request id,
 token scrubbing, and the in-memory Telegram its tests use. The files that copy or adapt their code say so at the top.
 plugboard itself is built on claude-mods; see [CREDITS.md](../../CREDITS.md).
 
