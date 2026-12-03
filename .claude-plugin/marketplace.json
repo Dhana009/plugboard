@@ -23,7 +23,7 @@
       "name": "relay",
       "source": "./mods/relay",
       "description": "Reaches you on Telegram when an agent in any project needs you. Your notes, 👍/👎 and reactions on its messages are saved as feedback. Permissions are answered at the keyboard.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "author": {
         "name": "Dhana009",
         "url": "https://github.com/Dhana009"

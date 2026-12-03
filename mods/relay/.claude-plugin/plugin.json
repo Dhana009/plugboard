@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Reaches you on your phone (Telegram first) when an agent in any project needs you: a permission waiting at the keyboard, questions, blocks, finished jobs and plugins' notices, each kind off until you turn it on; your replies go back to the session that asked.",
   "author": {
     "name": "Dhana009",
@@ -36,7 +36,7 @@
     "permission": {
       "type": "string",
       "title": "Permissions",
-      "description": "Claude Code asks to use a tool: the exact command or file, with Allow and Deny buttons. off, always, or away (only while the hub says you are away).",
+      "description": "Claude Code waits for your OK at the keyboard: one message per wait, no buttons (answer at the keyboard). off, always, or away (only while the hub says you are away).",
       "options": [
         "off",
         "always",
@@ -117,7 +117,7 @@
     "telegramOwnerId": {
       "type": "string",
       "title": "Your Telegram user id",
-      "description": "Your numeric Telegram user id: only its replies and taps reach a session. /relay setup lists the ids that wrote to your bot.",
+      "description": "Your numeric Telegram user id: only its replies, taps and reactions are kept; anyone else is ignored. /relay setup lists the ids that wrote to your bot.",
       "default": ""
     }
   }
