@@ -24,9 +24,9 @@ Some of their commits are authored "Claude": Plagemes built claude-mods with Cla
 | `mods/mods-hub/` | [mods/mods-hub](https://github.com/Plagemes/claude-mods/tree/e9815ce/mods/mods-hub) | 1.1.3 | the Home redesign of [decision 0003](docs/decisions/0003-hub-home-patch-at-the-desk.md), listed below |
 | `shared/` | [shared](https://github.com/Plagemes/claude-mods/tree/e9815ce/shared) | — | nothing |
 | `scripts/sync-shared.mjs` | [scripts/sync-shared.mjs](https://github.com/Plagemes/claude-mods/blob/e9815ce/scripts/sync-shared.mjs) | — | nothing |
-| `scripts/check-render.mjs` | [scripts/check-render.mjs](https://github.com/Plagemes/claude-mods/blob/e9815ce/scripts/check-render.mjs) | — | nothing |
-| `docs/MOD_CONTRACT.md` | [docs/MOD_CONTRACT.md](https://github.com/Plagemes/claude-mods/blob/e9815ce/docs/MOD_CONTRACT.md) | — | nothing |
-| `docs/ARCHITECTURE.md` | [docs/ARCHITECTURE.md](https://github.com/Plagemes/claude-mods/blob/e9815ce/docs/ARCHITECTURE.md) | — | nothing |
+| `scripts/check-render.mjs` | [scripts/check-render.mjs](https://github.com/Plagemes/claude-mods/blob/e9815ce/scripts/check-render.mjs) | — | a new rule, `hub-plugin`: a tab hook on the hub's pane must name `plugin` (Claude Code 2.1.335), with its test in `scripts/tests/check-render.test.mjs` |
+| `docs/MOD_CONTRACT.md` | [docs/MOD_CONTRACT.md](https://github.com/Plagemes/claude-mods/blob/e9815ce/docs/MOD_CONTRACT.md) | — | section 7: the tab hook's matcher names `plugin: '*'`, and why |
+| `docs/ARCHITECTURE.md` | [docs/ARCHITECTURE.md](https://github.com/Plagemes/claude-mods/blob/e9815ce/docs/ARCHITECTURE.md) | — | section 2 and section 7: the tab hook's matcher names `plugin: '*'`, and why |
 | `docs/DESIGN.md` | [docs/DESIGN.md](https://github.com/Plagemes/claude-mods/blob/e9815ce/docs/DESIGN.md) | — | nothing |
 | `LICENSE` | [LICENSE](https://github.com/Plagemes/claude-mods/blob/e9815ce/LICENSE) | — | one copyright line added for our changes, theirs first |
 

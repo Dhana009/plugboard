@@ -19,6 +19,9 @@
 //                the mod's own pane (not the hub's `claude-mods`) passes to `next(e)` instead of drawing.
 //   pane-id      A pane id the file opens (`$.ui.open({ id })`) is matched by none of its Pane render hooks, or a hub tab
 //                id the file reads (`hubTabIs($, id)`) is none it registers (`hubHello(..., tab)` / `registerTab`).
+//   hub-plugin   A Pane hook on the hub's pane (`claude-mods`) in any mod but mods-hub leaves `plugin` out of its matcher.
+//                On Claude Code 2.1.335 a matcher without `plugin` hears only the hook's own plugin, and the hub's pane
+//                carries plugin mods-hub, so the tab never draws ("has not drawn"). Name `plugin: '*'`.
 //   unguarded    A Pane hook has neither a `.catch(...)` handler nor a try/catch around its whole body.
 //   slow-await   A render path awaits slow work: $.process · $.http · $.model · $.agent (not register) · $.mcp ·
 //                $.mods · $.fs · $.clock.sleep. Awaiting `$.state` (`read`, `hubTabIs`) is how a drawing subscribes to
@@ -277,6 +280,10 @@ function checkFile(path) {
     const isPane = component === 'Pane'
     const isHubPane = requestId === HUB_PANE
     if (isPane) renderPanes.push({ requestId, node: call })
+    // hub-plugin: another mod's hook on the hub's pane must name a plugin, or it hears only its own panes.
+    if (isPane && isHubPane && !/[\\/]mods-hub[\\/]/.test(path) && propOf(matcher, 'plugin') === undefined) {
+      flag('hub-plugin', call, `the matcher on the hub's pane "${HUB_PANE}" has no plugin key: it hears only this mod's own panes, so the tab never draws; add plugin: '*'`)
+    }
     const handler = bodyOf(call.arguments[call.arguments.length - 1])
     if (handler === undefined) return
     const hasCatch = ts.isPropertyAccessExpression(call.parent) && call.parent.name.text === 'catch' && ts.isCallExpression(call.parent.parent)
