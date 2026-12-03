@@ -50,7 +50,9 @@ a research page with these six names, the naming guidance and a pick for each re
   `docs/design/`; those are dated records and keep the old name as history, while the living documents
   (CHARACTER.md, README.md, `site/index.html`, `mods/mods-hub`) are renamed
 * Neutral, because Otto is also a German shop brand and the Italian word for 8; neither clashes with an operator who
-  plugs you in
+  plugs you in. A search for "Otto" alone finds the shop first; accepted, because nobody finds him by his name alone:
+  people reach him through plugboard (the hub, the sample page, the website), and he is always shown with the
+  plugboard name beside him, so a search for "plugboard Otto" or "plugboard" finds him
 
 ### Confirmation
 
