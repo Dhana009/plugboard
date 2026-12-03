@@ -22,7 +22,7 @@
     {
       "name": "relay",
       "source": "./mods/relay",
-      "description": "Reaches you on Telegram when an agent in any project needs you; replies and permission taps go back to the session that asked.",
+      "description": "Reaches you on Telegram when an agent in any project needs you; your replies go back to the session that asked. Permissions are answered at the keyboard.",
       "version": "0.1.0",
       "author": {
         "name": "Dhana009",

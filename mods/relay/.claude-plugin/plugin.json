@@ -1,7 +1,7 @@
 {
   "name": "relay",
   "version": "0.1.0",
-  "description": "Reaches you on your phone (Telegram first) when an agent in any project needs you: permissions with Allow and Deny, questions, blocks, finished jobs and plugins' notices, each kind off until you turn it on; your replies go back to the session that asked.",
+  "description": "Reaches you on your phone (Telegram first) when an agent in any project needs you: a permission waiting at the keyboard, questions, blocks, finished jobs and plugins' notices, each kind off until you turn it on; your replies go back to the session that asked.",
   "author": {
     "name": "Dhana009",
     "url": "https://github.com/Dhana009"
