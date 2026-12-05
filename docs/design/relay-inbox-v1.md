@@ -226,9 +226,11 @@ writes its own work in `items/<bot>/<yyyy-mm-dd>/<update id>/by/<plugin>/` and n
 `prep.md` move there). When done, it appends one line `{"key"}` (the item's `key`) to `done/<plugin>.jsonl`. In an open session relay also
 publishes `x.relay.item` on the hub (`{ plugin, key, path }`) so a mod can start at once.
 
-relay puts 🤝 ("got it") on the owner's message when the item is saved and changes it to 👍 ("done") when every plugin it was sorted to
+relay puts 🤝 ("got it") on the owner's message when the item is saved and changes it to 👍 ("done") once all of these hold: the item was sorted to at least one plugin, every one of those plugins'
+mail lines is written, and every one of those plugins it was sorted to
 has marked it done (settings `inboxSavedReaction`, `inboxDoneReaction`; empty sends none). A plugin does not react
-itself: Telegram keeps one reaction per bot per message, and two plugins on one message would overwrite each other.
+itself: Telegram keeps one reaction per bot per message, and two plugins on one message would overwrite each other. An item waiting in `mail/_unsorted.jsonl`, sorted to no plugin yet, keeps 🤝
+until it is sorted and those plugins are done.
 
 Trade-off: the done mark is a file the plugin must write, a small duty, in return for the owner seeing real progress
 and no reaction fights.
@@ -263,7 +265,7 @@ once, the failing one is saved without its file after 24 hours); a stranger's me
 lost, retried); each sorting rule on a bot with one plugin and with three; tags `#sn /research look` (both plugins) and `look #sn`
 (no tag); an asked tag written as `#sn` in the asks file (works as `sn`); a tag of a plugin not linked to the bot (plain text); a tag
 asked by two plugins on one bot (counts for neither); an unsorted item sorted to the new default at the next collect
-after the owner adds one; two plugins done, then 👍; two bots linked to one plugin, both with update 812345, one marked done (only that
+after the owner adds one; two plugins done, then 👍; an item waiting unsorted keeps 🤝 (no 👍) until it is sorted and its plugin is done; two bots linked to one plugin, both with update 812345, one marked done (only that
 item gets 👍); a session leading
 while a collect run starts (the run leaves the bot alone); a collect run lasting past 30 seconds (it keeps its lease;
 no session takes it); a run whose lease is taken mid-run (it writes nothing more for that bot); a collect run with no bots linked (does nothing, costs
@@ -311,13 +313,17 @@ nothing).
   collect run and its result, items saved today, unsorted items, asks waiting, and each plugin's mailbox count and how
   many it has marked done. The scheduled run writes one JSON line per run to `log/collect.jsonl` (last 50 kept), as
   second-nature's collector prints today.
-* **Money:** none while relay is loaded: collect runs make no model call (checked: `total_cost_usd` 0). The job only
-  runs `claude -p "/relay collect"`; if relay is not loaded (removed, or its command failed to register) that text goes to
-  the model as a prompt, up to 288 times a day at 5 minutes; the job passes `--max-budget-usd 0.05` (not shown in the
-  commands above), so each such run is capped at 5 cents. Run `/relay schedule off` before removing relay.
-  Telegram's Bot API is free.
-* **The owner's files:** relay writes only under `~/.claude/plugboard/relay/` and the one OS job file it names in
-  `/relay schedule`. It never writes in a plugin's `by/<plugin>/` folder, its `asks/` or `done/` file, or
+* **Money:** none while relay is loaded: collect runs make no model call (checked: `total_cost_usd` 0,
+  `num_turns` 0). The scheduled job never relies on that alone. It runs a guard script relay writes in its own folder
+  (`plugboard-relay-collect.sh` on macOS and Linux, `plugboard-relay-collect.cmd` on Windows), which first checks with
+  `claude plugin list --json` that relay is installed and enabled, and otherwise removes its own job without starting
+  `claude -p`; then runs `claude -p` with `--max-budget-usd 0.05`; and if the run shows a model call (`num_turns` or
+  `total_cost_usd` above 0), removes its own job. A run that fails without a model call (no JSON, claude could not
+  start) is logged and the job stays. So the most a broken setup can spend is one run, capped at 0.05 USD. Telegram's
+  Bot API is free.
+* **The owner's files:** relay writes only under `~/.claude/plugboard/relay/` (including its guard script) and the OS
+  job files `/relay schedule` names: one launchd plist on macOS, a systemd `.service` and `.timer` on Linux, one Task
+  Scheduler task on Windows. It never writes in a plugin's `by/<plugin>/` folder, its `asks/` or `done/` file, or
   second-nature's shares home.
 
 ## Sources
