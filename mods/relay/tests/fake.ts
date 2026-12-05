@@ -92,6 +92,10 @@ export type World = {
   tg: FakeTelegram
   /** Prompts plugins submitted (replies from the phone). */
   submitted: { text: string; asUser: boolean }[]
+  /** The questions $.ui.ask put to the person (/relay inbox), the answers they will give in order, and what $.config.set wrote. */
+  asked: unknown[]
+  answers: string[]
+  configs: { key: string; value: unknown }[]
   /** Lines written to the transcript or the debug log. */
   logs: { text: string; to: string }[]
   /** Every process relay ran: its arguments and what it got on standard input. */
@@ -284,6 +288,9 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
       downloads: [],
     },
     submitted: [],
+    asked: [],
+    answers: [],
+    configs: [],
     logs: [],
     processes: [],
     hasCurl: false,
@@ -406,7 +413,17 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
   on('prompt.edit', (_$, e) => ({ text: e.text + e.inputText, cursor: e.cursor + e.inputText.length }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   // tool.check beneath relay: the engine's verdict for a call no rule allows is "ask" (a person decides).
-  on('tool.check', () => ({ decision: 'ask' }) as never)
+  on('tool.check', (_$, e) => ({ decision: (e as { tool?: string }).tool === 'AskUserQuestion' ? 'allow' : 'ask' }) as never)
+  on('tool.call', async (_$, e, next) => {
+    if ((e as { tool?: string }).tool !== 'AskUserQuestion') return next(e)
+    seen.asked.push(e)
+    const answer = seen.answers.shift()
+    return (answer === undefined ? { deny: 'no one to answer' } : { result: { questions: (e as { questions?: unknown[] }).questions ?? [], answers: Object.fromEntries(((e as { questions?: { question: string }[] }).questions ?? []).map(one => [one.question, answer])) } }) as never
+  })
+  on('config.set', (_$, e) => {
+    seen.configs.push({ key: e.key, value: e.value })
+    return { value: e.value }
+  })
   on('classic.Notification', () => ({}))
   on('ui.log', (_$, e) => {
     seen.logs.push({ text: e.text, to: e.to ?? 'transcript' })

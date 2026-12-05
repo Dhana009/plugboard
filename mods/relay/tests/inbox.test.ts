@@ -669,7 +669,7 @@ test('an inbox bot with no owner id is not read at all (no lease, no poll for a 
   await pass(seen, 60_000, 1_000)
   expect(updatesCalls(seen)).toEqual([])
   expect(seen.files.has(LEASE)).toBe(false)
-  expect(await relay($, 'status')).toContain(`@default_bot (${BOT}) → second-nature: waits for the owner id (telegramOwnerId; run /relay setup)`)
+  expect(await relay($, 'status')).toContain(`@default_bot (${BOT}) → second-nature: waits for your Telegram id (run /relay inbox)`)
   expect(await relay($, 'setup')).toContain('555 — Alex')
   // setup's own look: no offset, no wait, so it confirms nothing.
   expect(updatesCalls(seen).map(call => [call.body.offset, call.body.timeout])).toEqual([[undefined, 0]])

@@ -44,6 +44,7 @@ import type { SessionInfo } from './routing'
 import { FAILING_FILE, REMOVED_ITSELF, jobFor, jobPaths } from './schedule'
 import type { Platform } from './schedule'
 import { baseNameOf } from './shared/paths'
+import { addRoute } from './inboxSetup'
 import { KINDS, allTokens, homeOf, readBot, readInboxSettings, readSettings, routeOf, tokenFor } from './settings'
 import type { InboxRoute, InboxSettings, Settings } from './settings'
 
@@ -790,7 +791,7 @@ async function collect($: EngineInterface, rt: Runtime): Promise<string> {
       continue
     }
     if (bot.ownerId === '') {
-      rows.push({ bot: `@${route.bot}`, result: 'failed', error: 'no owner id (telegramOwnerId): nothing was read; run /relay setup' })
+      rows.push({ bot: `@${route.bot}`, result: 'failed', error: 'no Telegram id yet: nothing was read; run /relay inbox' })
       continue
     }
     const label = `@${bot.name.replace(/^@/, '')}`
@@ -871,7 +872,7 @@ async function tellAsks($: EngineInterface, rt: Runtime): Promise<void> {
   const fresh = (await readAsks(ioOf($, rt), rt.dir)).filter(ask => !linked.has(ask.plugin) && !known.has(`${ask.plugin}:${ask.why}`))
   for (const ask of fresh) {
     try {
-      await $.mods.notify({ level: 'info', title: `${ask.plugin} asks to read a bot`, body: `${ask.why === '' ? '' : `${ask.why}\n`}Add it to inboxRoutes in /config (relay), like @your_bot=${ask.plugin}.`, topic: 'x.relay.ask' })
+      await $.mods.notify({ level: 'info', title: `${ask.plugin} asks to read a bot`, body: `${ask.why === '' ? '' : `${ask.why}\n`}Run /relay inbox ${ask.plugin} to set it up.`, topic: 'x.relay.ask' })
     } catch {
       // The hub did not answer: /relay status shows the ask anyway.
     }
@@ -898,7 +899,7 @@ async function inboxStatus($: EngineInterface, rt: Runtime, named: ReadonlyMap<s
       continue
     }
     if (bot.ownerId === '') {
-      lines.push(`  ${bot.name} (${bot.key}) → ${plugins}: waits for the owner id (${bot.adapter.id}OwnerId; run /relay setup): not read until it is set`)
+      lines.push(`  ${bot.name} (${bot.key}) → ${plugins}: waits for your Telegram id (run /relay inbox): not read until it is set`)
       continue
     }
     const reader = await whoReads($, rt, parseLease(await readJson($, paths.lease(rt, bot))))
@@ -919,7 +920,7 @@ async function inboxStatus($: EngineInterface, rt: Runtime, named: ReadonlyMap<s
   const unsorted = mailKeys((await io.read(where.mail(UNSORTED))) ?? '')
   lines.push(`  Unsorted: ${unsorted.length === 0 ? 'none' : `${unsorted.length}: ${unsorted.slice(-STATUS_SHOWS).join(', ')} (tap a button under "Who is this for?" in the chat, or give the bot a default)`}`)
   lines.push(`  Asks waiting: ${waitingAsks.length === 0 ? 'none' : waitingAsks.map(ask => `${ask.plugin}${ask.why === '' ? '' : ` ("${oneLine(ask.why, 60)}")`}`).join(', ')}`)
-  if (waitingAsks.length > 0) lines.push('    Add a plugin to inboxRoutes in /config to let it read a bot.')
+  if (waitingAsks.length > 0) lines.push('    Run /relay inbox to let a plugin read a bot.')
   const boxes: string[] = []
   for (const entry of await io.list(where.mailDir).catch(() => [])) {
     if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl') || entry.name === `${UNSORTED}.jsonl`) continue
@@ -1188,6 +1189,7 @@ async function onSessionEnd($: EngineInterface, rt: Runtime): Promise<void> {
 // ── /relay ───────────────────────────────────────────────────────────────────────────────────────────
 
 const USAGE = [
+  '/relay inbox         set up the inbox in a few questions (/relay inbox <plugin> for one plugin, /relay inbox new for another bot)',
   '/relay setup         find your user id and check the bot',
   '/relay status        each bot, the leader, the last messages sent and held, the inbox',
   '/relay test          send a test message',
@@ -1282,6 +1284,113 @@ async function setupText($: EngineInterface, rt: Runtime): Promise<string> {
   return lines.join('\n')
 }
 
+/** The plugin names inboxRoutes accepts (settings.ts, PLUGIN_NAME). */
+const PLUGIN_OK = /^[A-Za-z0-9][\w.-]{0,39}$/
+
+/** Saves one relay setting the way /config does. The words are the person's, never the field's name or a token. */
+async function saveSetting($: EngineInterface, rt: Runtime, field: string, value: string, what: string): Promise<string | undefined> {
+  const done = await $.config.set({ key: `${NAME}.${field}`, value }).catch(error => ({ deny: messageOf(error) }))
+  if (done.deny !== undefined) return `Your ${what} was not saved (${mask(done.deny, tokensOf(rt))}).`
+  rt.options = { ...rt.options, [field]: value }
+  rt.inbox = readInboxSettings(rt.options, [])
+  return undefined
+}
+
+/** A relay setting as /config holds it now (an edit made in this session shows); the session's own copy when /config cannot be read. */
+async function liveSetting($: EngineInterface, rt: Runtime, field: string): Promise<string> {
+  try {
+    const row = (await $.config.list()).find(one => one.key === `${NAME}.${field}`)
+    if (typeof row?.value === 'string') return row.value
+  } catch {
+    // /config could not be read: the session's own copy stands.
+  }
+  return String(rt.options[field] ?? '')
+}
+
+/**
+ * `/relay inbox [plugin]`: the whole inbox setup in plain questions (docs/design/relay-inbox-setup-v1.md). Each step
+ * is skipped when already known, so a second run resumes. It prints `ready: @bot -> plugin` or the one thing missing.
+ */
+async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promise<string> {
+  const adapter = ADAPTERS[0]
+  if (adapter === undefined) return 'relay inbox: no chat app is built in.'
+  const net = netOf($)
+  const ask = (question: string, options: string[]): Promise<string | undefined> => $.ui.ask(question, options).then(answer => answer, error => void $.ui.log(`${NAME}: the question could not be asked (${messageOf(error)})`, { to: 'debug' }))
+  const NEW_BOT = [
+    'Create a bot in Telegram: open @BotFather, send /newbot, and copy the token it gives you.',
+    'Paste the token in the hidden box: /config, relay, "Telegram inbox bots". It is never shown here.',
+    'Then run /relay inbox again.',
+  ].join('\n')
+  if (args.trim() === 'new') return NEW_BOT
+  // 1. Which bot: the ones relay already holds a working token for.
+  const bots: { token: string; name: string; botId: string }[] = []
+  for (const one of allTokens(readBot(rt.options, adapter.id))) {
+    if (bots.some(bot => bot.token === one.token)) continue
+    const checked = await adapter.check(net, one.token)
+    if (checked.ok) bots.push({ token: one.token, name: checked.name.replace(/^@/, ''), botId: checked.botId })
+  }
+  if (bots.length === 0) return NEW_BOT
+  const routed = (name: string): InboxRoute | undefined => routeOf(rt.inbox.routes, name)
+  let bot = bots[0]
+  const given = args.trim().split(/\s+/)[0] ?? ''
+  const already = given === '' ? [] : bots.filter(one => routed(one.name)?.plugins.includes(given))
+  if (already.length === 1) bot = already[0]
+  else if (bots.length > 1) {
+    const picked = await ask('Which bot should collect your messages?', [...bots.slice(0, 3).map(one => `@${one.name}`), 'A new bot'])
+    if (picked === undefined) return 'relay inbox: no answer, nothing was changed.'
+    if (picked === 'A new bot') return NEW_BOT
+    bot = bots.find(one => `@${one.name}` === picked) ?? bots.find(one => one.name === picked.replace(/^@/, ''))
+  }
+  if (bot === undefined) return 'relay inbox: that is not one of your bots, nothing was changed.'
+  // 2. Which plugin: given, or the plugins that asked and are not in this bot's route yet.
+  let plugin = args.trim().split(/\s+/)[0] ?? ''
+  if (plugin === '') {
+    const linked = new Set(routed(bot.name)?.plugins ?? [])
+    const asking = [...new Set((await readAsks(ioOf($, rt), rt.dir)).map(one => one.plugin))].filter(name => !linked.has(name))
+    if (asking.length === 0) return 'relay inbox: which plugin is it for? Run /relay inbox <plugin>, for example /relay inbox second-nature.'
+    plugin = asking[0] ?? ''
+    if (asking.length > 1) plugin = (await ask('Which plugin should it collect for?', asking.slice(0, 4))) ?? ''
+    if (plugin === '') return 'relay inbox: no answer, nothing was changed.'
+  }
+  if (!PLUGIN_OK.test(plugin)) return `relay inbox: "${oneLine(plugin, 40)}" is not a plugin name.`
+  // 3. Who the owner is: kept when set; else the ids that wrote to the bot, the person says yes to one.
+  let owner = (await liveSetting($, rt, `${adapter.id}OwnerId`)).trim()
+  if (owner === '') {
+    // The same look /relay setup makes: the leader's poll file while a lease is held, else one look of our own.
+    const key = `${adapter.id}-${bot.botId}`
+    let who: { id: string; name: string }[] = []
+    if (isLeaseTaken(parseLease(await readJson($, `${rt.dir}/lease-${key}.json`)), '', await $.clock.now())) {
+      const stored = await readJson($, `${rt.dir}/poll-${key}.json`)
+      who = isRecord(stored) && Array.isArray(stored.candidates) ? (stored.candidates.filter(isRecord) as { id: string; name: string }[]) : []
+    } else {
+      const peek = await adapter.updates(net, bot.token, '', 0)
+      if (!peek.ok) return `relay inbox: could not look at @${bot.name} (${mask(peek.reason ?? '', tokensOf(rt))}). Try again in a minute.`
+      const poll: PollState = { isReady: false, offset: '', seen: [], candidates: [] }
+      learn(poll, peek.items, '')
+      who = poll.candidates
+    }
+    if (who.length === 0) return `relay inbox: now send @${bot.name} any message, such as hi, then run /relay inbox again.`
+    const label = (one: { id: string; name: string }): string => `${one.name} (${one.id})`
+    const said = who.length === 1 ? await ask(`Is this you: ${label(who[0] as { id: string; name: string })}?`, ['Yes', 'No']) : await ask('Which of these is you?', [...who.slice(-3).map(label), 'None of these'])
+    const mine = who.length === 1 ? (said === 'Yes' ? who[0] : undefined) : who.find(one => label(one) === said)
+    if (mine === undefined) return 'relay inbox: your Telegram id was not confirmed, so nothing was changed.'
+    const failed = await saveSetting($, rt, `${adapter.id}OwnerId`, mine.id, 'Telegram id')
+    if (failed !== undefined) return failed
+    owner = mine.id
+  }
+  // 4. The route, merged into what is there.
+  const before = (await liveSetting($, rt, 'inboxRoutes')).trim()
+  const merged = addRoute(before, bot.name, plugin)
+  if (merged !== before) {
+    const failed = await saveSetting($, rt, 'inboxRoutes', merged, 'bot and plugin')
+    if (failed !== undefined) return failed
+  }
+  // 5. The schedule, so messages are collected with no session open.
+  const job = await schedule($, rt, 'on')
+  if (!job.startsWith('relay schedule: on')) return `relay inbox: almost: ${job.split('\n')[0]}`
+  return [`ready: @${bot.name} -> ${plugin}`, `Messages you send @${bot.name} are collected every ${rt.inbox.collectMinutes} minutes, even with no session open.`, 'A session that is already open starts reading the new setup when it restarts.'].join('\n')
+}
+
 async function testMessage($: EngineInterface, rt: Runtime): Promise<string> {
   if (!rt.settings.enabled) return 'relay is off (enabled = false): turn it on in /config first.'
   const bot = homeBot(rt)
@@ -1298,6 +1407,7 @@ async function runRelay($: EngineInterface, rt: Runtime, args: string): Promise<
   if (word === 'setup') return setupText($, rt)
   if (word === 'status') return statusText($, rt)
   if (word === 'test') return testMessage($, rt)
+  if (word === 'inbox') return inboxSetup($, rt, args.trim().split(/\s+/).slice(1).join(' '))
   if (word === 'collect') return collect($, rt)
   if (word === 'schedule') return schedule($, rt, args.trim().split(/\s+/)[1] ?? '')
   return USAGE
@@ -1305,7 +1415,7 @@ async function runRelay($: EngineInterface, rt: Runtime, args: string): Promise<
 
 async function registerCommand($: EngineInterface): Promise<void> {
   try {
-    await $.command.register({ name: 'relay', description: 'relay: send Claude Code moments to your phone, and collect what you send your bots (setup, status, test, collect, schedule)', argumentHint: 'setup | status | test | collect | schedule on|off', immediate: true })
+    await $.command.register({ name: 'relay', description: 'relay: send Claude Code moments to your phone, and collect what you send your bots (inbox, setup, status, test, collect, schedule)', argumentHint: 'inbox | setup | status | test | collect | schedule on|off', immediate: true })
   } catch (error) {
     $.ui.log(`${NAME}: /relay was not registered (${messageOf(error)}).`)
   }
