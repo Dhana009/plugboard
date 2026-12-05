@@ -149,7 +149,7 @@
     "inboxGiveUpHours": {
       "type": "number",
       "title": "Retry a failing download for (hours)",
-      "description": "A file that fails to download holds its bot's later messages and is tried again on every read; after this long its message is kept without the file.",
+      "description": "A file that fails to download waits on a pending list and is tried again on every read (later messages are saved as usual); after this long its message is kept without the file.",
       "default": 24
     },
     "inboxSavedReaction": {

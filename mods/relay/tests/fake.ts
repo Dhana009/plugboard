@@ -65,6 +65,8 @@ export type World = {
   processes: { argv: string[]; stdin?: string }[]
   /** Whether curl is installed. */
   hasCurl: boolean
+  /** How long each curl download takes, on the test's clock. */
+  curlMs: number
 }
 
 const json = (status: number, body: unknown) => ({ value: { status, ok: status >= 200 && status < 300, headers: { 'content-type': 'application/json' }, text: JSON.stringify(body) } })
@@ -249,6 +251,7 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
     logs: [],
     processes: [],
     hasCurl: false,
+    curlMs: 0,
   }
   const versions = new Map<string, number>()
   let version = 0
@@ -334,6 +337,7 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
     seen.processes.push({ argv: [...e.argv], ...(e.init?.stdin === undefined ? {} : { stdin: e.init.stdin }) })
     if (e.argv[0] === 'curl') {
       if (!seen.hasCurl) return { deny: 'failed to start: ENOENT' }
+      if (seen.curlMs > 0) await seen.clock.sleep(seen.curlMs)
       const address = /url = "([^"]+)"/.exec(e.init?.stdin ?? '')?.[1] ?? ''
       const out = e.argv[e.argv.indexOf('-o') + 1] ?? ''
       const file = [...seen.tg.files.values()].find(one => address.endsWith(`/${one.path}`))

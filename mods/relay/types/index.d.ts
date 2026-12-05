@@ -59,7 +59,7 @@ export type RelayMedia = {
   size?: number
 }
 
-/** Where a file can be downloaded from, or why not. `isTooBig`: the app refuses this file for good (over its limit). */
+/** Where a file can be downloaded from, or why not. `isTooBig`: the app refused this file as too big, for good. */
 export type RelayFile = { ok: boolean; path?: string; size?: number; reason?: string; isTooBig?: boolean; isUnreachable?: boolean }
 
 /**
@@ -68,15 +68,23 @@ export type RelayFile = { ok: boolean; path?: string; size?: number; reason?: st
  */
 export type RelayItem = {
   v: 1
+  /** `<bot>/<id>`: unique on the computer. Mailboxes, the unsorted list and done marks name items by it. */
+  key: string
+  /** `u:<update id>`: unique for its bot only. */
   id: string
+  /** relay's key for the bot, `telegram-<numeric bot id>`: it never changes, even if the bot is renamed. */
   bot: string
+  /** The bot's username, for people. */
+  bot_name: string
   /** When the owner sent it, ISO 8601 with the computer's offset. */
   date: string
   kind: 'text' | 'link' | 'voice' | 'audio' | 'photo' | 'video' | 'document' | 'other'
   text: string
   links: string[]
-  /** The file's name in the item's folder, or null. */
+  /** The file's name in the item's folder, `<kind>.<ext>`, or null. */
   file: string | null
+  /** The name the sender gave the file, as text only (never a path), or null. */
+  file_name: string | null
   /** Why the message's file is not there, or null. */
   file_error: string | null
   /** The id of the item this one belongs with, or null. */
@@ -85,11 +93,11 @@ export type RelayItem = {
   reply_to: string | null
 } & { [app: string]: unknown }
 
-/** One line of `mail/<plugin>.jsonl`: an item sorted to that plugin. */
-export type RelayMail = { id: string; bot: string; path: string; at: number }
+/** One line of `mail/<plugin>.jsonl` (and `mail/_unsorted.jsonl`): an item, by its key and its folder. */
+export type RelayMail = { key: string; path: string; at: number }
 
 /** Published as `x.relay.item` in an open session when an item is sorted to a plugin. */
-export type RelayItemEvent = { plugin: string; bot: string; id: string; path: string }
+export type RelayItemEvent = { plugin: string; key: string; path: string }
 
 /** One mark the owner left on a message (a note, a tap, a reaction): a line of `feedback/<bot>.jsonl`, never sent on. */
 export type RelayFeedback = {
@@ -135,8 +143,6 @@ export type RelayAdapter = {
   getFile?: (net: RelayNet, token: string, fileId: string) => Promise<RelayFile>
   /** Inbox v1. The download address of a file `getFile` found. It holds the token: never log or show it. */
   fileUrl?: (token: string, path: string) => string
-  /** Inbox v1. The largest file the app lets a bot download, in bytes. */
-  fileLimit?: number
   /** Inbox v1. Puts one emoji on a message as the bot's reaction ('' takes it off). */
   react?: (net: RelayNet, token: string, chat: string, messageId: string, emoji: string) => Promise<{ ok: boolean; reason?: string }>
 }

@@ -12,8 +12,6 @@ export const TELEGRAM_API = 'https://api.telegram.org'
 const MAX_TEXT = 4096
 /** What the poll asks for: messages, button taps and emoji reactions (a reaction is sent only when asked for). */
 const ALLOWED_UPDATES = ['message', 'callback_query', 'message_reaction']
-/** getFile refuses files over 20 MB (Bot API, getFile). */
-const FILE_LIMIT = 20 * 1024 * 1024
 /** The message fields that carry a file, in the order collect.py's _file reads them, and the kind each is. */
 const FILE_FIELDS: readonly [string, RelayMedia['kind']][] = [['voice', 'voice'], ['audio', 'audio'], ['video_note', 'video'], ['video', 'video'], ['document', 'document']]
 const URL_IN_TEXT = /https?:\/\/\S+/g
@@ -190,7 +188,6 @@ export function telegram(base: string = TELEGRAM_API): RelayAdapter {
       return { ok: true, path: str(file.file_path), ...(typeof file.file_size === 'number' ? { size: file.file_size } : {}) }
     },
     fileUrl: (token, path) => `${base}/file/bot${token}/${path}`,
-    fileLimit: FILE_LIMIT,
     async react(net, token, chat, messageId, emoji) {
       const reply = await call(net, token, 'setMessageReaction', { chat_id: chat, message_id: Number(messageId), reaction: emoji === '' ? [] : [{ type: 'emoji', emoji }] })
       return reply.ok ? { ok: true } : { ok: false, reason: reply.reason }

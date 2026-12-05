@@ -56,8 +56,8 @@ export const TEXT_KEEP = 3_000
 
 // ── Inbox v1 (docs/design/relay-inbox-v1.md) ──────────────────────────────────────────────────────────
 
-/** A file up to this size is downloaded through the engine (every `$.http` call carries at most 4 MiB); a larger one by curl. */
-export const HTTP_FILE_MAX = 4_000_000
+/** A file whose reported size is at most this is downloaded through the engine (every `$.http` call carries at most 4 MiB); a larger one by curl. */
+export const HTTP_FILE_MAX = 4_194_304
 /** How long one download may take: through the engine, and by curl (a process runs ten minutes at most). */
 export const HTTP_FILE_TIMEOUT_MS = 120_000
 export const CURL_TIMEOUT_MS = 590_000

@@ -17,7 +17,10 @@ const SPOKEN: readonly ItemKind[] = ['voice', 'audio']
 
 /** What the reader remembers of a recent item (`items-<bot>.json`), so `about`, replies and taps need no search. */
 export type Entry = {
+  /** `u:<update id>`: unique for this bot only. */
   id: string
+  /** `<bot key>/<id>`: unique on the computer; mailboxes, the unsorted list and done marks name items by it. */
+  key: string
   /** The item's folder. */
   path: string
   messageId: string
@@ -32,16 +35,31 @@ export type Entry = {
   isDone?: boolean
 }
 
-/** A bot's reader's own file: its recent items, and the first failure of each download that keeps failing. */
-export type ItemsState = { entries: Entry[]; failing: Record<string, number> }
+/** A bot's reader's own file: its recent items. */
+export type ItemsState = { entries: Entry[] }
+
+/**
+ * A message whose file failed to download (`pending-<bot>.json`, written by the lease holder alone): what is needed to
+ * write its item later, when the first failure was, and when to try again. The offset has moved on past it.
+ */
+export type Pending = { update: RelayUpdate; first: number; retryAt: number; waitMs: number; reason: string }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export function parseItemsState(value: unknown): ItemsState {
   const raw = isRecord(value) ? value : {}
-  const entries = (Array.isArray(raw.entries) ? raw.entries : []).filter(isRecord).filter(one => typeof one.id === 'string' && typeof one.path === 'string') as unknown as Entry[]
-  const failing = isRecord(raw.failing) ? (Object.fromEntries(Object.entries(raw.failing).filter(([, at]) => typeof at === 'number')) as Record<string, number>) : {}
-  return { entries: entries.map(one => ({ ...one, plugins: Array.isArray(one.plugins) ? one.plugins.map(String) : [] })), failing }
+  const entries = (Array.isArray(raw.entries) ? raw.entries : []).filter(isRecord).filter(one => typeof one.id === 'string' && typeof one.key === 'string' && typeof one.path === 'string') as unknown as Entry[]
+  return { entries: entries.map(one => ({ ...one, plugins: Array.isArray(one.plugins) ? one.plugins.map(String) : [] })) }
+}
+
+export function parsePending(value: unknown): Pending[] {
+  const raw = isRecord(value) && Array.isArray(value.items) ? value.items : []
+  return (raw.filter(isRecord).filter(one => isRecord(one.update) && typeof one.update.key === 'string' && typeof one.first === 'number') as unknown as Pending[]).map(one => ({
+    ...one,
+    retryAt: typeof one.retryAt === 'number' ? one.retryAt : one.first,
+    waitMs: typeof one.waitMs === 'number' ? one.waitMs : 0,
+    reason: typeof one.reason === 'string' ? one.reason : '',
+  }))
 }
 
 /** Keeps the newest `keep` entries, and every older one still waiting to be sorted or done. */
@@ -59,17 +77,26 @@ export function kindOf(up: RelayUpdate): ItemKind {
   return up.text !== '' ? 'text' : 'other'
 }
 
-/** Keeps a sender's file name harmless as a name in the item's folder. */
-const safeName = (name: string): string => name.replace(/[/\\\u0000-\u001f]/g, '_').slice(0, 120)
+/**
+ * The extension of a sender's file name, kept only when the name is a plain name (no `/`, `\\`, `:` or control
+ * character) and the extension is 1 to 10 ASCII letters or digits; else `bin`. The name itself is never a path.
+ */
+export function extensionOf(name: string): string {
+  if (/[/\\:\u0000-\u001f]/.test(name)) return 'bin'
+  const cut = name.lastIndexOf('.')
+  const ext = cut < 0 ? '' : name.slice(cut + 1)
+  return /^[A-Za-z0-9]{1,10}$/.test(ext) ? ext.toLowerCase() : 'bin'
+}
 
-/** The fixed name a message's file is saved under (collect.py, _file): voice.oga, audio.<ext>, photo.jpg, video.mp4, document-<name>. */
-export function fileNameOf(media: RelayMedia): string {
-  const original = media.fileName ?? ''
-  if (media.kind === 'voice') return 'voice.oga'
-  if (media.kind === 'photo') return 'photo.jpg'
-  if (media.kind === 'video') return 'video.mp4'
-  if (media.kind === 'audio') return safeName(`audio.${original.includes('.') ? original.slice(original.lastIndexOf('.') + 1) : 'bin'}`)
-  return safeName(`document-${original === '' ? 'file.bin' : original}`)
+/**
+ * The name a message's file is saved under, always `<kind>.<ext>` (design, "Paths never hold the sender's text"):
+ * voice.oga, photo.jpg, video.mp4, audio.<ext>, document.<ext>; and the name the sender gave, kept as text only.
+ */
+export function fileNameOf(media: RelayMedia): { name: string; original: string | null } {
+  const original = media.fileName === undefined || media.fileName === '' ? null : media.fileName
+  const fixed = { voice: 'voice.oga', photo: 'photo.jpg', video: 'video.mp4' } as const
+  const name = media.kind === 'audio' || media.kind === 'document' ? `${media.kind}.${extensionOf(original ?? '')}` : fixed[media.kind]
+  return { name, original }
 }
 
 /** The item's folder name: its update's id (`u:812345` → `812345`). */
@@ -93,23 +120,27 @@ export function aboutOf(up: RelayUpdate, at: number, entries: readonly Entry[], 
   const replied = up.replyTo === undefined ? undefined : entries.find(one => one.messageId === up.replyTo && one.chat === up.chat)
   if (replied !== undefined) return replied.id
   if (!SPOKEN.includes(kindOf(up))) return null
-  const earlier = entries.filter(one => one.chat === up.chat && one.kind === 'link' && one.at <= at && one.id !== up.key)
+  // A pending item is written late, so the entries are put in the order the owner sent them.
+  const earlier = entries.filter(one => one.chat === up.chat && one.kind === 'link' && one.at <= at && one.id !== up.key).sort((a, b) => a.at - b.at)
   const last = earlier.at(-1)
   return last !== undefined && at - last.at <= aboutMs ? last.id : null
 }
 
-/** item.json, contract v1. `app` is the adapter's id: the key of the app's own ids (`telegram`). */
-export function itemOf(input: { up: RelayUpdate; bot: string; app: string; at: number; file: string | null; fileError: string | null; about: string | null }): RelayItem {
+/** item.json, contract v1. `bot` is relay's key for the bot; `app` is the adapter's id, the key of the app's own ids (`telegram`). */
+export function itemOf(input: { up: RelayUpdate; bot: string; botName: string; app: string; at: number; file: string | null; fileName: string | null; fileError: string | null; about: string | null }): RelayItem {
   const { up } = input
   return {
     v: 1,
+    key: `${input.bot}/${up.key}`,
     id: up.key,
     bot: input.bot,
+    bot_name: input.botName,
     date: localTime(input.at).iso,
     kind: kindOf(up),
     text: up.text,
     links: up.links ?? [],
     file: input.file,
+    file_name: input.fileName,
     file_error: input.fileError,
     about: input.about,
     reply_to: up.replyTo ?? null,
@@ -131,17 +162,46 @@ export function leadingTags(text: string): string[] {
 /** Where an item goes, and by which rule; or the plugins to ask about. */
 export type Sorted = { to: string[]; by: 'only' | 'reply' | 'tag' | 'default' } | { ask: string[] }
 
+/** The tags of the plugins linked to one bot: each plugin's name, and the tag it asked for unless another plugin on the bot shares it. */
+export type RouteTags = { tagsOf: (plugin: string) => string[]; clashes: { tag: string; plugins: string[] }[] }
+
+const bare = (tag: string): string => tag.trim().replace(/^#/, '').toLowerCase()
+
+/**
+ * Tags count on a bot only for the plugins linked to it. A plugin's name is always its tag; the tag it asked for
+ * (`asks/<plugin>.json`) is an extra one. An asked tag two of the bot's plugins share, or one that is another of its
+ * plugins' name, counts for neither; their names still work (design, "The sorter", rule 2).
+ */
+export function routeTags(route: InboxRoute, asked: Readonly<Record<string, string>>): RouteTags {
+  const names = new Set(route.plugins.map(bare))
+  const owners = new Map<string, string[]>()
+  for (const plugin of route.plugins) {
+    const tag = bare(asked[plugin] ?? '')
+    if (tag === '' || tag === bare(plugin)) continue
+    owners.set(tag, [...(owners.get(tag) ?? []), plugin])
+  }
+  const clashes = [...owners.entries()].filter(([tag, plugins]) => plugins.length > 1 || names.has(tag)).map(([tag, plugins]) => ({ tag, plugins }))
+  const clashed = new Set(clashes.map(one => one.tag))
+  return {
+    tagsOf: plugin => {
+      const extra = bare(asked[plugin] ?? '')
+      return [bare(plugin), ...(extra === '' || clashed.has(extra) ? [] : [extra])]
+    },
+    clashes,
+  }
+}
+
 /**
  * The sorter (design, "The sorter"). A bot with one plugin needs none. Else the first rule that matches decides:
- * 1 reply (where the replied item went, or the plugin whose notice it answers, if linked here), 2 the tags the text
- * starts with, 3 the bot's `*` default, 4 ask the owner.
+ * 1 reply (where the replied item went, or the plugin whose notice it answers, if linked here), 2 the tags of the
+ * bot's plugins the text starts with (any other tag is plain text), 3 the bot's `*` default, 4 ask the owner.
  */
-export function sortItem(route: InboxRoute, text: string, replyPlugins: readonly string[], tagOf: (plugin: string) => string): Sorted {
+export function sortItem(route: InboxRoute, text: string, replyPlugins: readonly string[], tagsOf: (plugin: string) => readonly string[]): Sorted {
   if (route.plugins.length === 1) return { to: [...route.plugins], by: 'only' }
   const replied = route.plugins.filter(plugin => replyPlugins.includes(plugin))
   if (replied.length > 0) return { to: replied, by: 'reply' }
   const tags = leadingTags(text)
-  const tagged = route.plugins.filter(plugin => tags.includes(tagOf(plugin).replace(/^#/, '').toLowerCase()))
+  const tagged = route.plugins.filter(plugin => tagsOf(plugin).some(tag => tags.includes(tag)))
   if (tagged.length > 0) return { to: tagged, by: 'tag' }
   if (route.fallback !== undefined && route.plugins.includes(route.fallback)) return { to: [route.fallback], by: 'default' }
   return { ask: [...route.plugins] }
@@ -154,29 +214,40 @@ export const parseAskData = (data: string): { folder: string; plugin: string } |
   return match === null ? null : { folder: match[1] ?? '', plugin: match[2] ?? '' }
 }
 
-/** The ids a plugin marked done: each line of `done/<plugin>.jsonl` is `"u:1"`, `{"id":"u:1"}` or a bare `u:1`. */
-export function doneIds(text: string): Set<string> {
-  const ids = new Set<string>()
+/** The items a plugin marked done, by key: each line of `done/<plugin>.jsonl` is `{"key": ...}` (a bare key or a JSON string is read too). */
+export function doneKeys(text: string): Set<string> {
+  const keys = new Set<string>()
   for (const line of text.split('\n')) {
     const raw = line.trim()
     if (raw === '') continue
     try {
       const value = JSON.parse(raw) as unknown
-      if (typeof value === 'string') ids.add(value)
-      else if (isRecord(value) && typeof value.id === 'string') ids.add(value.id)
+      if (typeof value === 'string') keys.add(value)
+      else if (isRecord(value) && typeof value.key === 'string') keys.add(value.key)
     } catch {
-      ids.add(raw)
+      keys.add(raw)
     }
   }
-  return ids
+  return keys
 }
 
-/** The ids in a mailbox's lines (`{"id", ...}` each). */
-export const mailIds = (text: string): string[] =>
+/** The keys in a mailbox's lines (`{"key", "path", "at"}` each). */
+export const mailKeys = (text: string): string[] =>
   text.split('\n').flatMap(line => {
     try {
       const value = JSON.parse(line) as unknown
-      return isRecord(value) && typeof value.id === 'string' ? [value.id] : []
+      return isRecord(value) && typeof value.key === 'string' ? [value.key] : []
+    } catch {
+      return []
+    }
+  })
+
+/** The lines of a mailbox, as written. */
+export const mailLines = (text: string): { key: string; path: string; at: number }[] =>
+  text.split('\n').flatMap(line => {
+    try {
+      const value = JSON.parse(line) as unknown
+      return isRecord(value) && typeof value.key === 'string' && typeof value.path === 'string' ? [{ key: value.key, path: value.path, at: Number(value.at) }] : []
     } catch {
       return []
     }

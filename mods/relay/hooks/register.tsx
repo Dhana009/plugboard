@@ -6,7 +6,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { RelayAdapter, RelayButton, RelayFeedback, RelayKind, RelayNet, RelayUndelivered, RelayUpdate } from '../types'
 import { ADAPTERS } from './adapters/index'
-import { inboxPaths, markDone, readAsks, sizeOf, tagsOf, takeMessage, takeTap } from './collector'
+import { LeaseLost, addPending, askedTags, guard, inboxPaths, markDone, readAsks, resortUnsorted, retryPending, sizeOf, takeMessage, takeTap } from './collector'
 import type { Context, Io, Reader } from './collector'
 import {
   CANDIDATES_KEEP,
@@ -33,7 +33,7 @@ import {
 } from './constants'
 import { SAY, claudeText, mask, noticeText, oneLine, pickTitle } from './format'
 import type { Where } from './format'
-import { UNSORTED, doneIds, isOwnerMessage, joinBase64, localTime, mailIds, parseItemsState } from './inbox'
+import { UNSORTED, doneKeys, isOwnerMessage, joinBase64, localTime, mailKeys, parseItemsState, parsePending, routeTags } from './inbox'
 import type { Entry } from './inbox'
 import { decide, kindOf, waitNotice } from './kinds'
 import { backoff, isLeaseTaken, leaseAction, parseLease, remember } from './lease'
@@ -473,12 +473,7 @@ async function pollUpdates($: EngineInterface, rt: Runtime, bot: Bot, epoch: num
   }
   bot.lead.backoffMs = 0
   if (bot.inbox !== undefined) {
-    const taken = await withBot(bot, () => takeUpdates($, rt, bot, poll, reply.items, reply.next, () => bot.lead.epoch === epoch))
-    // A file that could not be downloaded yet holds the offset; wait before reading it again, as after a failed poll.
-    if (taken.retry !== undefined) {
-      bot.lead.backoffMs = backoff(bot.lead.backoffMs)
-      bot.lead.backoffUntil = (await $.clock.now()) + bot.lead.backoffMs
-    }
+    await withBot(bot, () => takeUpdates($, rt, bot, poll, reply.items, reply.next, leaderCheck($, rt, bot, epoch)))
     return
   }
   learn(poll, reply.items, bot.ownerId)
@@ -596,10 +591,10 @@ function ioOf($: EngineInterface, rt: Runtime): Io {
 
 /** An inbox bot as the collector reads it. */
 const readerOf = (bot: Bot): Reader | undefined =>
-  bot.inbox === undefined ? undefined : { adapter: bot.adapter, token: bot.token, ownerId: bot.ownerId, bot: bot.name.replace(/^@/, ''), key: bot.key, route: bot.inbox }
+  bot.inbox === undefined ? undefined : { adapter: bot.adapter, token: bot.token, ownerId: bot.ownerId, key: bot.key, name: bot.name.replace(/^@/, ''), route: bot.inbox }
 
-/** The collector's view of one inbox bot: its reader's file, the plugins' tags, and the notices sent through it. */
-async function inboxContext($: EngineInterface, rt: Runtime, bot: Bot, reader: Reader, poll: PollState | undefined): Promise<Context> {
+/** The collector's view of one inbox bot: its reader's files, the plugins' tags, the notices sent through it, the lease check. */
+async function inboxContext($: EngineInterface, rt: Runtime, bot: Bot, reader: Reader, poll: PollState | undefined, isMine: () => Promise<boolean>): Promise<Context> {
   const io = ioOf($, rt)
   const sessions = await readSessions($, rt)
   const notes = poll?.notes ?? {}
@@ -609,76 +604,112 @@ async function inboxContext($: EngineInterface, rt: Runtime, bot: Bot, reader: R
     reader,
     inbox: rt.inbox,
     state: parseItemsState(await readJson($, inboxPaths(rt.dir).state(bot.key))),
-    tagOf: tagsOf(await readAsks(io, rt.dir)),
+    pending: parsePending(await readJson($, inboxPaths(rt.dir).pending(bot.key))),
+    tagsOf: routeTags(reader.route, askedTags(await readAsks(io, rt.dir))).tagsOf,
     sourceOf: messageId => {
       const key = sentKey(bot.key, bot.ownerId, notes[messageId] ?? messageId)
       return sessions.find(one => one.sources?.[key] !== undefined)?.sources?.[key]
     },
+    isMine,
   }
 }
 
+/** Writes the reader's two files (recent items, pending downloads), only while it still holds the lease. */
+async function saveInbox($: EngineInterface, rt: Runtime, bot: Bot, ctx: Context): Promise<void> {
+  await guard(ctx)
+  await writeJson($, inboxPaths(rt.dir).state(bot.key), ctx.state)
+  await writeJson($, inboxPaths(rt.dir).pending(bot.key), { items: ctx.pending })
+}
+
+/** Whether a message is one relay sent (a notice, a moment, an open note box): a reply to it is feedback (R6). */
+const isRelayMessage = (sessions: readonly SessionInfo[], bot: Bot, poll: PollState, chat: string, messageId: string): boolean =>
+  poll.notes?.[messageId] !== undefined || sessions.some(one => one.sentIds.includes(sentKey(bot.key, chat, messageId)))
+
 /**
  * A batch of an inbox bot's updates, in order (a session's poll and a collect run alike). The owner's messages become
- * items; a "Who is this for?" tap sorts one; everything else is handled as on any bot (feedback, strangers dropped).
- * A message whose file must be tried again stops the batch there: the offset stays on it (design, "Files").
+ * items; a reply to one of relay's own messages stays feedback, as on any bot, and is an item too when the plugin
+ * whose notice it answers is linked to the bot; a "Who is this for?" tap sorts one; everything else is handled as on
+ * any bot. A file that fails puts its message on the pending list and the offset moves on (design, "The store").
+ * Before every write the lease is read back: another holder stops the batch at once (`lost`).
  */
-async function takeUpdates($: EngineInterface, rt: Runtime, bot: Bot, poll: PollState, items: readonly RelayUpdate[], next: string, isMine: () => boolean): Promise<{ saved: Entry[]; retry?: string }> {
+async function takeUpdates($: EngineInterface, rt: Runtime, bot: Bot, poll: PollState, items: readonly RelayUpdate[], next: string, isMine: () => Promise<boolean>): Promise<{ saved: Entry[]; lost?: true }> {
   const reader = readerOf(bot)
   if (reader === undefined) return { saved: [] }
   learn(poll, items, bot.ownerId)
   poll.isReady = true
-  const ctx = await inboxContext($, rt, bot, reader, poll)
+  const ctx = await inboxContext($, rt, bot, reader, poll, isMine)
   const sessions = await readSessions($, rt)
   const net = netOf($)
   const saved: Entry[] = []
-  let retry: string | undefined
-  let isAll = true
-  for (const up of items) {
-    if (!isMine()) {
-      isAll = false
-      break
-    }
-    const past = bot.adapter.past?.(up.key) ?? next
-    if (poll.seen.includes(up.key)) {
-      poll.offset = past
-      continue
-    }
-    const isReplyToItem = up.replyTo !== undefined && ctx.state.entries.some(one => one.messageId === up.replyTo && one.chat === up.chat)
-    if (isOwnerMessage(up, bot.ownerId)) {
-      const taken = await takeMessage(ctx, up)
-      if (taken.status === 'retry') {
-        retry = taken.reason
-        isAll = false
-        break
+  const savePoll = async (): Promise<void> => {
+    await guard(ctx)
+    await writeJson($, paths.poll(rt, bot), poll)
+  }
+  try {
+    for (const up of items) {
+      const past = bot.adapter.past?.(up.key) ?? next
+      if (poll.seen.includes(up.key)) {
+        poll.offset = past
+        continue
+      }
+      if (isOwnerMessage(up, bot.ownerId)) {
+        const isReplyToItem = up.replyTo !== undefined && ctx.state.entries.some(one => one.messageId === up.replyTo && one.chat === up.chat)
+        const isFeedback = up.replyTo !== undefined && !isReplyToItem && isRelayMessage(sessions, bot, poll, up.chat, up.replyTo)
+        const source = isFeedback && up.replyTo !== undefined ? ctx.sourceOf(up.replyTo) : undefined
+        if (!isFeedback || (source !== undefined && reader.route.plugins.includes(source))) {
+          const taken = await takeMessage(ctx, up)
+          if (taken.status === 'pending') {
+            addPending(ctx, up, taken.reason, await $.clock.now())
+            await saveInbox($, rt, bot, ctx)
+          } else if (taken.status === 'saved') saved.push(taken.entry)
+        }
+        poll.offset = past
+        poll.seen = remember(poll.seen, [up.key])
+        await savePoll()
+        if (isFeedback) await handleUpdate($, rt, bot, sessions, up)
+        continue
       }
       poll.offset = past
       poll.seen = remember(poll.seen, [up.key])
-      await writeJson($, paths.poll(rt, bot), poll)
-      if (taken.status === 'saved') saved.push(taken.entry)
-      // A reply to one of relay's own messages is feedback on it too, exactly as on any bot (R6).
-      if (up.replyTo !== undefined && !isReplyToItem && up.text.trim() !== '') await handleUpdate($, rt, bot, sessions, up)
-      continue
+      await savePoll()
+      const answer = up.from === bot.ownerId && up.isPrivate ? await takeTap(ctx, up) : undefined
+      if (answer !== undefined && up.tap !== undefined) await bot.adapter.answerTap(net, bot.token, up.tap.tapId, answer)
+      else await handleUpdate($, rt, bot, sessions, up)
     }
-    poll.offset = past
-    poll.seen = remember(poll.seen, [up.key])
-    await writeJson($, paths.poll(rt, bot), poll)
-    const answer = up.from === bot.ownerId && up.isPrivate ? await takeTap(ctx, up) : undefined
-    if (answer !== undefined && up.tap !== undefined) await bot.adapter.answerTap(net, bot.token, up.tap.tapId, answer)
-    else await handleUpdate($, rt, bot, sessions, up)
+    poll.offset = next
+    await savePoll()
+    await saveInbox($, rt, bot, ctx)
+  } catch (error) {
+    if (!(error instanceof LeaseLost)) throw error
+    return { saved, lost: true }
   }
-  if (isAll) poll.offset = next
-  await writeJson($, paths.poll(rt, bot), poll)
-  await writeJson($, inboxPaths(rt.dir).state(bot.key), ctx.state)
-  return { saved, ...(retry === undefined ? {} : { retry }) }
+  return { saved }
 }
 
-/** Puts the done reaction on what the plugins finished (the leader's beat, and each collect run). */
-async function inboxDone($: EngineInterface, rt: Runtime, bot: Bot): Promise<void> {
+/**
+ * The reader's beat (a session leader's heartbeat, and each collect run): pending downloads tried again, unsorted
+ * items sorted again with the routes as they are now, and the done reaction on what the plugins finished.
+ */
+async function inboxBeat($: EngineInterface, rt: Runtime, bot: Bot, poll: PollState | undefined, isMine: () => Promise<boolean>): Promise<{ saved: Entry[]; lost?: true }> {
   const reader = readerOf(bot)
-  if (reader === undefined) return
-  const ctx = await inboxContext($, rt, bot, reader, bot.lead.poll)
-  if ((await markDone(ctx)) > 0) await writeJson($, inboxPaths(rt.dir).state(bot.key), ctx.state)
+  if (reader === undefined) return { saved: [] }
+  const ctx = await inboxContext($, rt, bot, reader, poll, isMine)
+  try {
+    const before = JSON.stringify([ctx.state, ctx.pending])
+    const saved = await retryPending(ctx)
+    await resortUnsorted(ctx)
+    await markDone(ctx)
+    if (JSON.stringify([ctx.state, ctx.pending]) !== before) await saveInbox($, rt, bot, ctx)
+    return { saved }
+  } catch (error) {
+    if (!(error instanceof LeaseLost)) throw error
+    return { saved: [], lost: true }
+  }
 }
+
+/** A session leader's lease check: its poll is still current and no other reader holds the bot. */
+const leaderCheck = ($: EngineInterface, rt: Runtime, bot: Bot, epoch: number) => async (): Promise<boolean> =>
+  bot.lead.epoch === epoch && !isLeaseTaken(parseLease(await readJson($, paths.lease(rt, bot))), rt.me, await $.clock.now())
 
 const readPoll = async ($: EngineInterface, rt: Runtime, bot: Bot): Promise<PollState> => {
   const stored = await readJson($, paths.poll(rt, bot))
@@ -694,11 +725,13 @@ const readPoll = async ($: EngineInterface, rt: Runtime, bot: Bot): Promise<Poll
 }
 
 /** One line of log/collect.jsonl: what a collect run did with each bot; never a message's text. */
-type CollectRow = { bot: string; result: string; saved?: { id: string; kind: string }[]; error?: string }
+type CollectRow = { bot: string; result: string; saved?: { key: string; kind: string }[]; pending?: number; error?: string }
 
 /**
  * `/relay collect`: each inbox bot whose lease is missing or stale is read with no wait, its messages saved and sorted,
- * its done items marked, and its lease given back. A bot a session reads is left alone (design, "Who collects").
+ * its pending files tried again, its unsorted items sorted again, its done items marked, and its lease given back. The
+ * lease is renewed every HEARTBEAT_MS while the run works, and read back before every write: a bot whose lease another
+ * reader took is left at once. A bot a session reads is left alone (design, "Who collects").
  */
 async function collect($: EngineInterface, rt: Runtime): Promise<string> {
   if (rt.inbox.routes.length === 0) return 'relay collect: no inbox bots (inboxRoutes is empty), so there is nothing to collect.'
@@ -709,31 +742,31 @@ async function collect($: EngineInterface, rt: Runtime): Promise<string> {
   for (const route of rt.inbox.routes) {
     const bot = rt.bots.find(one => one.inbox === route)
     if (bot === undefined) {
-      rows.push({ bot: route.bot, result: 'no token' })
+      rows.push({ bot: `@${route.bot}`, result: 'no token' })
       continue
     }
+    const label = `@${bot.name.replace(/^@/, '')}`
     const lease = parseLease(await readJson($, paths.lease(rt, bot)))
     if (leaseAction(lease, me, await $.clock.now()) !== 'take') {
-      rows.push({ bot: route.bot, result: `left alone: ${await whoReads($, rt, lease)} reads it` })
+      rows.push({ bot: label, result: `left alone: ${await whoReads($, rt, lease)} reads it` })
       continue
     }
-    const take = async (): Promise<void> => {
-      const now = await $.clock.now()
-      await writeJson($, paths.lease(rt, bot), { sessionId: me, heartbeatAt: now, since: lease?.sessionId === me ? lease.since : now })
-    }
-    await take()
+    const since = await $.clock.now()
+    const take = async (): Promise<void> => writeJson($, paths.lease(rt, bot), { sessionId: me, heartbeatAt: await $.clock.now(), since })
     const isMine = async (): Promise<boolean> => parseLease(await readJson($, paths.lease(rt, bot)))?.sessionId === me
+    await take()
     if (!(await isMine())) {
-      rows.push({ bot: route.bot, result: 'left alone: another reader took it at the same moment' })
+      rows.push({ bot: label, result: 'left alone: another reader took it at the same moment' })
       continue
     }
-    // Long downloads keep the lease fresh, so a session does not take the bot while this run reads it.
+    // The lease is renewed while the run works, so a long download never looks stale to a session.
     const renew = $.clock.every(HEARTBEAT_MS, () => void isMine().then(mine => (mine ? take() : undefined)).catch(() => undefined))
-    const row: CollectRow = { bot: route.bot, result: 'collected', saved: [] }
+    const row: CollectRow = { bot: label, result: 'collected', saved: [] }
+    const add = (entries: readonly Entry[]) => (row.saved = [...(row.saved ?? []), ...entries.map(entry => ({ key: entry.key, kind: entry.kind }))])
     try {
       const poll = await readPoll($, rt, bot)
-      let stillMine = true
-      for (let round = 0; round < COLLECT_ROUNDS && stillMine; round += 1) {
+      let lost = false
+      for (let round = 0; round < COLLECT_ROUNDS && !lost; round += 1) {
         const reply = await bot.adapter.updates(net, bot.token, poll.offset, 0)
         if (!reply.ok) {
           row.result = 'failed'
@@ -741,16 +774,18 @@ async function collect($: EngineInterface, rt: Runtime): Promise<string> {
           break
         }
         if (reply.items.length === 0) break
-        stillMine = await isMine()
-        const taken = await takeUpdates($, rt, bot, poll, reply.items, reply.next, () => stillMine)
-        row.saved = [...(row.saved ?? []), ...taken.saved.map(entry => ({ id: entry.id, kind: entry.kind }))]
-        if (taken.retry !== undefined) {
-          row.result = 'a file waits for another try'
-          row.error = taken.retry
-          break
-        }
+        const taken = await takeUpdates($, rt, bot, poll, reply.items, reply.next, isMine)
+        add(taken.saved)
+        lost = taken.lost === true
       }
-      await inboxDone($, rt, bot)
+      if (!lost) {
+        const beat = await inboxBeat($, rt, bot, poll, isMine)
+        add(beat.saved)
+        lost = beat.lost === true
+      }
+      if (lost) row.result = 'stopped: another reader took the bot'
+      const pending = parsePending(await readJson($, inboxPaths(rt.dir).pending(bot.key))).length
+      if (pending > 0) row.pending = pending
     } finally {
       renew.cancel()
       // Given back only while it still names this run: a reader that took over keeps its lease.
@@ -759,10 +794,12 @@ async function collect($: EngineInterface, rt: Runtime): Promise<string> {
     rows.push(row)
   }
   const at = await $.clock.now()
-  const ok = rows.every(row => row.error === undefined || row.result !== 'failed')
+  const ok = rows.every(row => row.result !== 'failed')
   const lines = (await readLines($, inboxPaths(rt.dir).collectLog)).slice(-(COLLECT_LOG_KEEP - 1))
   await writeLines($, inboxPaths(rt.dir).collectLog, [...lines, { at, ok, bots: rows }])
-  return ['relay collect:', ...rows.map(row => `  @${row.bot}: ${row.result}${row.saved === undefined ? '' : `, ${row.saved.length} saved`}${row.error === undefined ? '' : ` (${row.error})`}`)].join('\n')
+  const said = (row: CollectRow): string =>
+    `  ${row.bot}: ${row.result}${row.saved === undefined ? '' : `, ${row.saved.length} saved`}${row.pending === undefined ? '' : `, ${row.pending} file${row.pending === 1 ? '' : 's'} to try again`}${row.error === undefined ? '' : ` (${row.error})`}`
+  return ['relay collect:', ...rows.map(said)].join('\n')
 }
 
 /** Who reads a bot by its lease: a session (and its project), a collect run, or nobody. */
@@ -809,10 +846,10 @@ async function inboxStatus($: EngineInterface, rt: Runtime, named: ReadonlyMap<s
       continue
     }
     const reader = await whoReads($, rt, parseLease(await readJson($, paths.lease(rt, bot))))
-    const saved = (await io.list(`${where.items(bot.name.replace(/^@/, ''))}/${today}`).catch(() => [])).filter(entry => entry.kind === 'dir').length
-    const state = parseItemsState(await readJson($, where.state(bot.key)))
-    const failing = Object.keys(state.failing).length
-    lines.push(`  ${bot.name} → ${plugins}: read by ${reader}; ${saved} saved today${failing === 0 ? '' : `; ${failing} waiting for a file`}`)
+    const saved = (await io.list(`${where.items(bot.key)}/${today}`).catch(() => [])).filter(entry => entry.kind === 'dir').length
+    const pending = parsePending(await readJson($, where.pending(bot.key))).length
+    lines.push(`  ${bot.name} (${bot.key}) → ${plugins}: read by ${reader}; ${saved} saved today${pending === 0 ? '' : `; ${pending} waiting for a file`}`)
+    for (const clash of routeTags(route, askedTags(asks)).clashes) lines.push(`    tag #${clash.tag} is asked by ${clash.plugins.join(' and ')}${clash.plugins.length === 1 ? ' but is another plugin\'s name' : ''} on this bot: it counts for none (names still work)`)
   }
   const runs = (await readLines($, where.collectLog)).filter(isRecord)
   const last = runs.at(-1)
@@ -820,22 +857,22 @@ async function inboxStatus($: EngineInterface, rt: Runtime, named: ReadonlyMap<s
   if (last === undefined) lines.push('  Last collect run: none yet')
   else {
     const bots = (Array.isArray(last.bots) ? last.bots : []).filter(isRecord)
-    lines.push(`  Last collect run: ${clock(Number(last.at))} UTC, ${last.ok === true ? 'ok' : 'with errors'}: ${bots.map(one => `@${String(one.bot)} ${String(one.result)}${Array.isArray(one.saved) ? ` (${one.saved.length} saved)` : ''}`).join(', ') || 'nothing'}`)
+    lines.push(`  Last collect run: ${clock(Number(last.at))} UTC, ${last.ok === true ? 'ok' : 'with errors'}: ${bots.map(one => `${String(one.bot)} ${String(one.result)}${Array.isArray(one.saved) ? ` (${one.saved.length} saved)` : ''}`).join(', ') || 'nothing'}`)
   }
-  const unsorted = mailIds((await io.read(where.mail(UNSORTED))) ?? '')
-  lines.push(`  Unsorted: ${unsorted.length === 0 ? 'none' : `${unsorted.length}: ${unsorted.slice(-STATUS_SHOWS).join(', ')} (tap a button under "Who is this for?" in the chat)`}`)
+  const unsorted = mailKeys((await io.read(where.mail(UNSORTED))) ?? '')
+  lines.push(`  Unsorted: ${unsorted.length === 0 ? 'none' : `${unsorted.length}: ${unsorted.slice(-STATUS_SHOWS).join(', ')} (tap a button under "Who is this for?" in the chat, or give the bot a default)`}`)
   lines.push(`  Asks waiting: ${waitingAsks.length === 0 ? 'none' : waitingAsks.map(ask => `${ask.plugin}${ask.why === '' ? '' : ` ("${oneLine(ask.why, 60)}")`}`).join(', ')}`)
   if (waitingAsks.length > 0) lines.push('    Add a plugin to inboxRoutes in /config to let it read a bot.')
   const boxes: string[] = []
   for (const entry of await io.list(where.mailDir).catch(() => [])) {
     if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl') || entry.name === `${UNSORTED}.jsonl`) continue
     const plugin = entry.name.slice(0, -'.jsonl'.length)
-    const ids = mailIds((await io.read(where.mail(plugin))) ?? '')
-    const done = doneIds((await io.read(where.done(plugin))) ?? '')
-    boxes.push(`${plugin} ${ids.length} (${ids.filter(id => done.has(id)).length} done)`)
+    const keys = mailKeys((await io.read(where.mail(plugin))) ?? '')
+    const done = doneKeys((await io.read(where.done(plugin))) ?? '')
+    boxes.push(`${plugin} ${keys.length} (${keys.filter(key => done.has(key)).length} done)`)
   }
   lines.push(`  Mailboxes: ${boxes.length === 0 ? 'none yet' : boxes.join(' · ')}`)
-  lines.push(`  Store: ${(((await sizeOf(io, `${rt.dir}/items`)) / 1_048_576)).toFixed(1)} MB in ${rt.dir}/items`)
+  lines.push(`  Store: ${((await sizeOf(io, `${rt.dir}/items`)) / 1_048_576).toFixed(1)} MB in ${rt.dir}/items`)
   const platform = await platformOf($)
   if (platform !== undefined) {
     const isOn = await $.fs.exists(jobPaths(platform, rt.home, rt.dir)[0] ?? '').catch(() => false)
@@ -1057,7 +1094,11 @@ async function heartbeat($: EngineInterface, rt: Runtime): Promise<void> {
   await saveSelf($, rt)
   for (const bot of rt.bots) await tickLease($, rt, bot)
   // The leader of an inbox bot shows what the plugins finished (the done reaction).
-  for (const bot of rt.bots) if (bot.inbox !== undefined && bot.lead.isVerified) await withBot(bot, () => inboxDone($, rt, bot))
+  for (const bot of rt.bots) {
+    if (bot.inbox === undefined || !bot.lead.isVerified) continue
+    const epoch = bot.lead.epoch
+    await withBot(bot, () => inboxBeat($, rt, bot, bot.lead.poll, leaderCheck($, rt, bot, epoch)))
+  }
 }
 
 /** Start-up, once per load: after session.start has returned, or at the first /relay or message, whichever is first. */

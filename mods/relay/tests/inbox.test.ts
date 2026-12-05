@@ -6,7 +6,8 @@ import type { Engine } from 'claude-code/testing'
 
 import type { RelayNet } from '../types'
 import { telegram } from '../hooks/adapters/telegram'
-import { fileNameOf, fromBase64, joinBase64, leadingTags, sortItem, toBase64 } from '../hooks/inbox'
+import { extensionOf, fileNameOf, fromBase64, joinBase64, leadingTags, routeTags, sortItem, toBase64 } from '../hooks/inbox'
+import { leaseAction, parseLease } from '../hooks/lease'
 import { readInboxSettings } from '../hooks/settings'
 import { jobFor } from '../hooks/schedule'
 import { ALL, DIR, HOME, INBOX_TOKEN, ME, ON, OTHER, OWNER, ROOT, STRANGER, TOKEN, lead, otherSession, pass, relay, say, sentTo, share, tap, world } from './fake'
@@ -16,22 +17,28 @@ import { fakeHub, hubNotify, plugins } from './hub'
 const ONE = { ...ON, inboxRoutes: '@default_bot=second-nature' } as const
 const THREE = { ...ALL, inboxRoutes: '@default_bot=research*,second-nature,sender' } as const
 const ASKING = { ...ON, inboxRoutes: '@default_bot=research,second-nature,sender' } as const
+/** relay's keys for the fake's bots (`telegram-<bot id>`): items/<key>/, and the start of every item's key. */
+const BOT = 'telegram-111111'
+const INBOX_BOT = 'telegram-333333'
 const MIN = 60_000
+const LEASE = `${DIR}/lease-${BOT}.json`
 
-type Saved = Record<string, unknown> & { folder: string; id: string; kind: string; file: string | null; file_error: string | null; about: string | null; links: string[]; text: string }
+type Saved = Record<string, unknown> & { folder: string; key: string; id: string; bot: string; kind: string; file: string | null; file_name: string | null; file_error: string | null; about: string | null; links: string[]; text: string; date: string }
 
 /** Every item in the store, oldest update first. */
 const itemsOf = (seen: World): Saved[] =>
   [...seen.files.entries()]
     .filter(([path]) => path.startsWith(`${DIR}/items/`) && path.endsWith('/item.json'))
     .map(([path, text]) => ({ ...(JSON.parse(text) as Saved), folder: path.slice(0, -'/item.json'.length) }))
-    .sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)))
+    .sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)) || a.bot.localeCompare(b.bot))
 
 const linesOf = (seen: World, path: string): Record<string, unknown>[] => (seen.files.get(path) ?? '').split('\n').filter(line => line !== '').map(line => JSON.parse(line) as Record<string, unknown>)
-const mailOf = (seen: World, plugin: string): string[] => linesOf(seen, `${DIR}/mail/${plugin}.jsonl`).map(line => String(line.id))
+/** The keys in a plugin's mailbox, in order. */
+const mailOf = (seen: World, plugin: string): string[] => linesOf(seen, `${DIR}/mail/${plugin}.jsonl`).map(line => String(line.key))
 const reactions = (seen: World): [number, string][] =>
   seen.tg.calls.filter(call => call.method === 'setMessageReaction').map(call => [Number(call.body.message_id), String((call.body.reaction as { emoji: string }[])[0]?.emoji ?? '')])
 const updatesCalls = (seen: World) => seen.tg.calls.filter(call => call.method === 'getUpdates')
+const isTmp = (seen: World): string[] => [...seen.files.keys()].filter(path => path.endsWith('.tmp'))
 
 /** A run the OS scheduler starts: `claude -p --no-session-persistence "/relay collect"` with RELAY_COLLECT=1. */
 const collectRun = async ($: Engine): Promise<void> => void (await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: false } as never))
@@ -48,38 +55,55 @@ test('each kind of message is saved once as an item, with its file, 🤝 on it, 
   share(seen, { text: 'remember the blue door' })
   share(seen, { text: emojiText, entities: [{ type: 'url', offset: emojiText.indexOf('https'), length: 'https://a.example/x'.length }, { type: 'text_link', offset: 0, length: 2, url: 'https://b.example/y' }] })
   share(seen, { media: { field: 'voice' } })
-  share(seen, { media: { field: 'audio', name: 'talk.mp3' }, caption: 'the talk' })
+  share(seen, { media: { field: 'audio', name: 'talk.MP3' }, caption: 'the talk' })
   share(seen, { media: { field: 'photo' } })
   share(seen, { media: { field: 'video' } })
   share(seen, { media: { field: 'video_note' } })
-  share(seen, { media: { field: 'document', name: 'notes/plan.pdf' } })
+  share(seen, { media: { field: 'document', name: 'plan.pdf' } })
   share(seen, { media: { field: 'sticker' } })
   await pass(seen, 3_000)
   const items = itemsOf(seen)
-  expect(items.map(item => [item.kind, item.file])).toEqual([
-    ['text', null],
-    ['link', null],
-    ['voice', 'voice.oga'],
-    ['audio', 'audio.mp3'],
-    ['photo', 'photo.jpg'],
-    ['video', 'video.mp4'],
-    ['video', 'video.mp4'],
-    ['document', 'document-notes_plan.pdf'],
-    ['other', null],
+  expect(items.map(item => [item.kind, item.file, item.file_name])).toEqual([
+    ['text', null, null],
+    ['link', null, null],
+    ['voice', 'voice.oga', null],
+    ['audio', 'audio.mp3', 'talk.MP3'],
+    ['photo', 'photo.jpg', null],
+    ['video', 'video.mp4', null],
+    ['video', 'video.mp4', null],
+    ['document', 'document.pdf', 'plan.pdf'],
+    ['other', null, null],
   ])
   expect(items[1]?.links).toEqual(['https://a.example/x', 'https://b.example/y'])
   expect(items[3]?.text).toBe('the talk')
   for (const item of items) if (item.file !== null) expect(seen.files.get(`${item.folder}/${item.file}`)).toMatch(/^bytes of /)
-  expect(items.every(item => item.v === 1 && item.bot === 'default_bot' && item.file_error === null && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/.test(String(item.date)))).toBe(true)
+  expect(items.every(item => item.v === 1 && item.bot === BOT && item.bot_name === 'default_bot' && item.key === `${BOT}/${item.id}` && item.file_error === null)).toBe(true)
+  expect(items.every(item => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/.test(item.date) && item.folder === `${DIR}/items/${BOT}/${item.date.slice(0, 10)}/${item.id.slice(2)}`)).toBe(true)
   expect(items[0]?.telegram).toEqual({ message_id: String(9101), chat_id: OWNER })
   expect(reactions(seen).map(([, emoji]) => emoji)).toEqual(items.map(() => '🤝'))
-  expect(mailOf(seen, 'second-nature')).toEqual(items.map(item => item.id))
-  expect(hub.published.filter(event => event.topic === 'x.relay.item').map(event => (event.data as { plugin: string }).plugin)).toEqual(items.map(() => 'second-nature'))
+  expect(linesOf(seen, `${DIR}/mail/second-nature.jsonl`).map(line => Object.keys(line).sort())).toEqual(items.map(() => ['at', 'key', 'path']))
+  expect(mailOf(seen, 'second-nature')).toEqual(items.map(item => item.key))
+  expect(hub.published.filter(event => event.topic === 'x.relay.item').map(event => event.data)).toEqual(items.map(item => ({ plugin: 'second-nature', key: item.key, path: item.folder })))
   expect(sentTo(seen)).toEqual([])
   // Saved once: the same updates read again change nothing.
   await pass(seen, 3_000)
   expect(itemsOf(seen)).toHaveLength(items.length)
-  expect([...seen.files.keys()].filter(path => path.endsWith('.tmp'))).toEqual([])
+  expect(isTmp(seen)).toEqual([])
+})
+
+// Guards: a sender's file name places a file outside its item folder, or puts the sender's text in a path.
+test('a document named ..\\CON:x.exe is saved as document.bin inside its folder; its name is kept as text only', { plugins, options: ONE }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await lead($, seen)
+  share(seen, { media: { field: 'document', name: '..\\CON:x.exe' } })
+  share(seen, { media: { field: 'audio', name: '../../evil' } })
+  await pass(seen, 2_000)
+  const [document, audio] = itemsOf(seen)
+  expect([document?.file, document?.file_name]).toEqual(['document.bin', '..\\CON:x.exe'])
+  expect([audio?.file, audio?.file_name]).toEqual(['audio.bin', '../../evil'])
+  const stored = [...seen.files.keys()].filter(path => path.startsWith(`${DIR}/items/`))
+  expect(stored.sort()).toEqual([`${audio?.folder}/audio.bin`, `${audio?.folder}/item.json`, `${document?.folder}/document.bin`, `${document?.folder}/item.json`].sort())
 })
 
 // Guards: a voice note giving a link's reason is not tied to it, or a late one is tied to a link it has nothing to do with.
@@ -110,11 +134,11 @@ test('a reply to an item names that item (about) and its message (reply_to)', { 
   expect(reply?.about).toBe(idea?.id)
   expect(reply?.reply_to).toBe(String(first.message))
   // A reply to an item is not feedback on one of relay's messages.
-  expect(seen.files.has(`${DIR}/feedback/telegram-111111.jsonl`)).toBe(false)
+  expect(seen.files.has(`${DIR}/feedback/${BOT}.jsonl`)).toBe(false)
 })
 
-// Guards: a file Telegram will never hand over blocks the bot, or its message is lost with it.
-test('a file over 20 MB is kept as an item without the file, file_error saying why', { plugins, options: ONE }, async ($, on) => {
+// Guards: a file Telegram will never hand over blocks the bot, or relay refuses a file on a size it judged itself.
+test('a file getFile refuses as too big is written at once without the file, with a reported size and with none', { plugins, options: ONE }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await lead($, seen)
@@ -123,44 +147,63 @@ test('a file over 20 MB is kept as an item without the file, file_error saying w
   share(seen, { text: 'after the big ones' })
   await pass(seen, 2_000)
   const [video, document, after] = itemsOf(seen)
-  expect(video?.file).toBeNull()
-  expect(video?.file_error).toContain('20 MB')
-  expect(document?.file).toBeNull()
-  expect(document?.file_error).toContain('20 MB')
+  expect([video?.file, document?.file]).toEqual([null, null])
+  expect(video?.file_error).toContain('too big')
+  expect(document?.file_error).toContain('too big')
   expect(after?.text).toBe('after the big ones')
+  expect(seen.tg.calls.filter(call => call.method === 'getFile')).toHaveLength(2)
   expect(seen.tg.downloads).toEqual([])
+  expect(seen.files.has(`${DIR}/pending-${BOT}.json`) ? JSON.parse(seen.files.get(`${DIR}/pending-${BOT}.json`) ?? '{}').items : []).toEqual([])
 })
 
-// Guards: a short outage loses a file for good, or one bad file blocks the bot's later messages forever.
-test('a failing download is retried, holding the offset, until it works; after inboxGiveUpHours the item is kept without it', { plugins, options: ONE }, async ($, on) => {
+// Guards: a short outage loses a file for good, or a failing file holds up the messages sent after it.
+test('a download failing then succeeding: the message waits on the pending list, later ones are saved, then it is saved with its file', { plugins, options: ONE }, async ($, on) => {
   const seen = world(on, { env: { RELAY_COLLECT: '1' } })
   fakeHub(on)
   await collectRun($)
-  const voice = share(seen, { media: { field: 'voice' } })
+  const sentAt = seen.clock.now() - 2 * MIN
+  const voice = share(seen, { media: { field: 'voice' }, at: sentAt })
   share(seen, { text: 'sent after the voice note' })
   seen.tg.failing.set(voice.fileId, 2)
-  expect(await relay($, 'collect')).toContain('a file waits for another try')
-  expect(itemsOf(seen)).toEqual([])
-  expect(await relay($, 'collect')).toContain('a file waits for another try')
-  // The offset never passes the voice note while its file is missing: each run reads it again.
-  expect(updatesCalls(seen).every(call => call.body.offset === undefined || Number(call.body.offset) <= voice.update)).toBe(true)
-  await relay($, 'collect')
-  expect(itemsOf(seen).map(item => [item.kind, item.file])).toEqual([['voice', 'voice.oga'], ['text', null]])
+  expect(await relay($, 'collect')).toBe('relay collect:\n  @default_bot: collected, 1 saved, 1 file to try again')
+  expect(itemsOf(seen).map(item => item.text)).toEqual(['sent after the voice note'])
+  await seen.clock.advance(10_000)
+  expect(await relay($, 'collect')).toContain('0 saved, 1 file to try again')
+  // The offset moved past the voice note at once: it is never read from Telegram again.
+  expect(updatesCalls(seen).slice(1).every(call => Number(call.body.offset) > voice.update)).toBe(true)
+  await seen.clock.advance(20_000)
+  expect(await relay($, 'collect')).toBe('relay collect:\n  @default_bot: collected, 1 saved')
+  const [saved] = itemsOf(seen)
+  expect([saved?.kind, saved?.file, saved?.file_error]).toEqual(['voice', 'voice.oga', null])
+  expect(Date.parse(saved?.date ?? '')).toBe(Math.floor(sentAt / 1000) * 1000)
+  expect(mailOf(seen, 'second-nature')).toEqual([itemsOf(seen)[1]?.key, saved?.key])
+})
 
+// Guards: one file that never downloads blocks the bot's later messages until Telegram's 24-hour hold loses them.
+test('a download failing for the whole give-up time: three later messages are saved at once, it is saved without its file after 24 h', { plugins, options: ONE }, async ($, on) => {
+  const seen = world(on, { env: { RELAY_COLLECT: '1' } })
+  fakeHub(on)
+  await collectRun($)
   const stuck = share(seen, { media: { field: 'photo' } })
-  seen.tg.failing.set(stuck.fileId, 1_000)
+  seen.tg.failing.set(stuck.fileId, 1_000_000)
+  for (const text of ['one', 'two', 'three']) share(seen, { text })
   await relay($, 'collect')
-  expect(itemsOf(seen)).toHaveLength(2)
-  await seen.clock.advance(25 * 60 * MIN)
+  expect(itemsOf(seen).map(item => item.text)).toEqual(['one', 'two', 'three'])
+  for (let hour = 0; hour < 23; hour += 1) {
+    await seen.clock.advance(60 * MIN)
+    await relay($, 'collect')
+  }
+  expect(itemsOf(seen)).toHaveLength(3)
+  await seen.clock.advance(61 * MIN)
   await relay($, 'collect')
-  const kept = itemsOf(seen).at(-1)
-  expect(kept?.kind).toBe('photo')
-  expect(kept?.file).toBeNull()
-  expect(kept?.file_error).toContain('gave up')
+  const photo = itemsOf(seen)[0]
+  expect([photo?.kind, photo?.file]).toEqual(['photo', null])
+  expect(photo?.file_error).toContain('gave up after 24 h')
+  expect(JSON.parse(seen.files.get(`${DIR}/pending-${BOT}.json`) ?? '{}').items).toEqual([])
 })
 
 // Guards: a file over the engine's 4 MiB limit is lost, or the bot's token shows in the process list while curl runs.
-test('a file over 4 MB is downloaded by curl with the address on standard input; with no curl it is kept without the file', { plugins, options: ONE }, async ($, on) => {
+test('a file over 4 MiB is downloaded by curl with the address on standard input; with no curl it is kept without the file', { plugins, options: ONE }, async ($, on) => {
   const seen = world(on, { env: { RELAY_COLLECT: '1' } })
   fakeHub(on)
   await collectRun($)
@@ -209,7 +252,7 @@ test('a 409 from a second reader loses nothing: the next run collects the messag
   seen.tg.conflict.add(TOKEN)
   expect(await relay($, 'collect')).toContain('409')
   expect(itemsOf(seen)).toEqual([])
-  expect(JSON.parse(seen.files.get(`${DIR}/lease-telegram-111111.json`) ?? '{}')).toMatchObject({ sessionId: '' })
+  expect(JSON.parse(seen.files.get(LEASE) ?? '{}')).toMatchObject({ sessionId: '' })
   seen.tg.conflict.delete(TOKEN)
   await relay($, 'collect')
   expect(itemsOf(seen).map(item => item.text)).toEqual(['kept through a conflict'])
@@ -221,7 +264,7 @@ test('a 409 from a second reader loses nothing: the next run collects the messag
 // ── Sorting ──────────────────────────────────────────────────────────────────────────────────────────
 
 // Guards: on a bot shared by several plugins a message lands with the wrong plugin, or with none.
-test('on a bot with three plugins: a tag, a reply, a reply to a plugin\'s notice, then the default decide', { plugins, options: THREE }, async ($, on) => {
+test('on a bot with three plugins: tags (asked and by name), a reply, a reply to a plugin\'s notice, then the default decide', { plugins, options: THREE }, async ($, on) => {
   const seen = world(on, { files: { [`${DIR}/asks/second-nature.json`]: JSON.stringify({ plugin: 'second-nature', why: 'turns voice notes into notes', tag: '#sn' }) } })
   const hub = fakeHub(on)
   await lead($, seen)
@@ -229,19 +272,39 @@ test('on a bot with three plugins: a tag, a reply, a reply to a plugin\'s notice
   share(seen, { text: '#research #sender both of you' })
   share(seen, { text: 'no tag at all' })
   share(seen, { media: { field: 'voice' }, replyTo: tagged.message })
+  share(seen, { text: '#second-nature by its name' })
   await pass(seen, 2_000)
   await hubNotify($, { level: 'info', title: 'Build finished', topic: 'ci.result' })
   await seen.clock.advance(100)
   const notice = sentTo(seen).at(-1)
   share(seen, { text: 'why so slow?', replyTo: notice?.id })
   await pass(seen, 2_000)
-  const ids = itemsOf(seen).map(item => item.id)
-  expect(mailOf(seen, 'second-nature')).toEqual([ids[0], ids[3]])
-  expect(mailOf(seen, 'research')).toEqual([ids[1], ids[2]])
-  expect(mailOf(seen, 'sender')).toEqual([ids[1], ids[4]])
+  const keys = itemsOf(seen).map(item => item.key)
+  expect(mailOf(seen, 'second-nature')).toEqual([keys[0], keys[3], keys[4]])
+  expect(mailOf(seen, 'research')).toEqual([keys[1], keys[2]])
+  expect(mailOf(seen, 'sender')).toEqual([keys[1], keys[5]])
   // The reply to the notice is still feedback on it, as on any bot.
-  expect(linesOf(seen, `${DIR}/feedback/telegram-111111.jsonl`)).toEqual([expect.objectContaining({ kind: 'note', value: 'why so slow?', messageId: String(notice?.id) })])
-  expect(hub.published.filter(event => event.topic === 'x.relay.item')).toHaveLength(6)
+  expect(linesOf(seen, `${DIR}/feedback/${BOT}.jsonl`)).toEqual([expect.objectContaining({ kind: 'note', value: 'why so slow?', messageId: String(notice?.id) })])
+  expect(hub.published.filter(event => event.topic === 'x.relay.item')).toHaveLength(7)
+})
+
+// Guards: a tag meant for a plugin on another bot, or one two plugins share, sends a message to the wrong plugin.
+test('a tag of a plugin not linked to the bot is plain text; an asked tag two plugins share counts for neither', { plugins, options: { ...ON, inboxRoutes: '@default_bot=research*,alpha,beta; @memory_bot=ci-watch' } }, async ($, on) => {
+  const ask = (plugin: string, tag: string) => [`${DIR}/asks/${plugin}.json`, JSON.stringify({ plugin, why: '', tag })]
+  const seen = world(on, { files: Object.fromEntries([ask('alpha', '#x'), ask('beta', '#x'), ask('ci-watch', '#ci')]) })
+  fakeHub(on)
+  await lead($, seen)
+  share(seen, { text: '#ci-watch not on this bot' })
+  share(seen, { text: '#ci not on this bot either' })
+  share(seen, { text: '#x shared by two' })
+  share(seen, { text: '#beta by name' })
+  await pass(seen, 2_000)
+  const keys = itemsOf(seen).map(item => item.key)
+  expect(mailOf(seen, 'research')).toEqual([keys[0], keys[1], keys[2]])
+  expect(mailOf(seen, 'beta')).toEqual([keys[3]])
+  expect(seen.files.has(`${DIR}/mail/alpha.jsonl`)).toBe(false)
+  expect(seen.files.has(`${DIR}/mail/ci-watch.jsonl`)).toBe(false)
+  expect(await relay($, 'status')).toContain('tag #x is asked by alpha and beta on this bot: it counts for none (names still work)')
 })
 
 // Guards: a message that fits no rule is lost or guessed, or the owner's tap does not send it anywhere.
@@ -256,14 +319,35 @@ test('with no default, the bot asks "Who is this for?"; the item waits in _unsor
   expect(question?.text).toBe('Who is this for?')
   expect(question?.replyTo).toBe(9000 + Number(item?.id.slice(2)))
   expect(question?.buttons.map(button => button.label)).toEqual(['research', 'second-nature', 'sender'])
-  expect(mailOf(seen, '_unsorted')).toEqual([item?.id])
-  expect(await relay($, 'status')).toContain(`Unsorted: 1: ${item?.id}`)
+  expect(mailOf(seen, '_unsorted')).toEqual([item?.key])
+  expect(await relay($, 'status')).toContain(`Unsorted: 1: ${item?.key}`)
   tap(seen, { from: OWNER, messageId: question?.id ?? 0, data: question?.buttons[1]?.data ?? '' })
   await pass(seen, 2_000)
-  expect(mailOf(seen, 'second-nature')).toEqual([item?.id])
+  expect(mailOf(seen, 'second-nature')).toEqual([item?.key])
   expect(mailOf(seen, '_unsorted')).toEqual([])
   expect(question?.buttons).toEqual([])
   expect(seen.tg.calls.filter(call => call.method === 'answerCallbackQuery').map(call => call.body.text)).toEqual(['Sent to second-nature.'])
+})
+
+// Guards: an item that waited for a tap is forgotten after the owner gives the bot a default, or a sorted item moves.
+test('an unsorted item is sorted to the new default at the next collect after the owner adds one; sorted items stay', { plugins, options: { ...ON, inboxRoutes: '@default_bot=research*,second-nature' } }, async ($, on) => {
+  const folder = `${DIR}/items/${BOT}/2026-12-04/150`
+  const item = { v: 1, key: `${BOT}/u:150`, id: 'u:150', bot: BOT, bot_name: 'default_bot', date: '2026-12-04T10:00:00+00:00', kind: 'text', text: 'waited for a tap', links: [], file: null, file_name: null, file_error: null, about: null, reply_to: null, telegram: { message_id: '9150', chat_id: OWNER } }
+  const line = (key: string, path: string) => `${JSON.stringify({ key, path, at: 1 })}\n`
+  const other = line(`${INBOX_BOT}/u:7`, `${DIR}/items/${INBOX_BOT}/2026-12-04/7`)
+  const sorted = line(`${BOT}/u:149`, `${DIR}/items/${BOT}/2026-12-04/149`)
+  const seen = world(on, {
+    env: { RELAY_COLLECT: '1' },
+    files: { [`${folder}/item.json`]: JSON.stringify(item), [`${DIR}/mail/_unsorted.jsonl`]: line(item.key, folder) + other, [`${DIR}/mail/second-nature.jsonl`]: sorted },
+  })
+  fakeHub(on)
+  await collectRun($)
+  await relay($, 'collect')
+  expect(mailOf(seen, 'research')).toEqual([item.key])
+  expect(seen.files.get(`${DIR}/mail/_unsorted.jsonl`)).toBe(other)
+  expect(seen.files.get(`${DIR}/mail/second-nature.jsonl`)).toBe(sorted)
+  await relay($, 'collect')
+  expect(mailOf(seen, 'research')).toEqual([item.key])
 })
 
 // Guards: the owner never sees on the phone that a plugin finished, or sees it before every plugin has.
@@ -275,14 +359,33 @@ test('two plugins done, then 👍: the done reaction waits for every plugin the 
   await pass(seen, 2_000)
   const [item] = itemsOf(seen)
   expect(reactions(seen)).toEqual([[both.message, '🤝']])
-  seen.files.set(`${DIR}/done/research.jsonl`, `${JSON.stringify(item?.id)}\n`)
+  seen.files.set(`${DIR}/done/research.jsonl`, `${JSON.stringify({ key: item?.key })}\n`)
   await pass(seen, 11_000)
   expect(reactions(seen)).toEqual([[both.message, '🤝']])
-  seen.files.set(`${DIR}/done/second-nature.jsonl`, `${JSON.stringify({ id: item?.id })}\n`)
+  seen.files.set(`${DIR}/done/second-nature.jsonl`, `${JSON.stringify({ key: item?.key })}\n`)
   await pass(seen, 11_000)
   expect(reactions(seen)).toEqual([[both.message, '🤝'], [both.message, '👍']])
   await pass(seen, 11_000)
   expect(reactions(seen)).toHaveLength(2)
+})
+
+// Guards: two bots' items with the same update id are mixed up, so one bot's message is marked done for the other's.
+test('two bots linked to one plugin, both with update 812345, one marked done: only that item gets 👍', { plugins, options: { ...ON, telegramInboxTokens: INBOX_TOKEN, inboxRoutes: '@default_bot=second-nature; @memory_bot=second-nature' } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await lead($, seen)
+  seen.tg.nextUpdate = 812_344
+  share(seen, { text: 'to the default bot' })
+  seen.tg.nextUpdate = 812_344
+  share(seen, { token: INBOX_TOKEN, text: 'to the memory bot' })
+  await pass(seen, 2_000)
+  const items = itemsOf(seen)
+  expect(items.map(item => [item.key, item.text])).toEqual([[`${BOT}/u:812345`, 'to the default bot'], [`${INBOX_BOT}/u:812345`, 'to the memory bot']])
+  expect(mailOf(seen, 'second-nature').sort()).toEqual([`${BOT}/u:812345`, `${INBOX_BOT}/u:812345`])
+  seen.files.set(`${DIR}/done/second-nature.jsonl`, `${JSON.stringify({ key: `${INBOX_BOT}/u:812345` })}\n`)
+  await pass(seen, 11_000)
+  const done = seen.tg.calls.filter(call => call.method === 'setMessageReaction' && (call.body.reaction as { emoji: string }[])[0]?.emoji === '👍')
+  expect(done.map(call => call.token)).toEqual([INBOX_TOKEN])
 })
 
 // ── Who collects ─────────────────────────────────────────────────────────────────────────────────────
@@ -293,12 +396,52 @@ test('a session leading while a collect run starts: the run leaves the bot alone
   fakeHub(on)
   const lease = JSON.stringify({ sessionId: OTHER, heartbeatAt: seen.clock.now(), since: 0 })
   seen.files.set(...otherSession({ lastSeen: seen.clock.now() }))
-  seen.files.set(`${DIR}/lease-telegram-111111.json`, lease)
+  seen.files.set(LEASE, lease)
   share(seen, { text: 'for the session to read' })
   await collectRun($)
   expect(await relay($, 'collect')).toContain('left alone: session sess-bbb (blog) reads it')
   expect(updatesCalls(seen)).toEqual([])
-  expect(seen.files.get(`${DIR}/lease-telegram-111111.json`)).toBe(lease)
+  expect(seen.files.get(LEASE)).toBe(lease)
+})
+
+// Guards: a long collect run (a 20 MB download) looks stale, and a session starts reading the same bot.
+test('a collect run lasting past 30 s keeps its lease: a session would not take it', { plugins, options: ONE }, async ($, on) => {
+  const seen = world(on, { env: { RELAY_COLLECT: '1' } })
+  fakeHub(on)
+  await collectRun($)
+  seen.hasCurl = true
+  seen.curlMs = 45_000
+  share(seen, { media: { field: 'video', size: 5_000_000 } })
+  const running = relay($, 'collect')
+  await pass(seen, 35_000, 1_000)
+  const lease = parseLease(JSON.parse(seen.files.get(LEASE) ?? 'null'))
+  expect(lease?.sessionId.startsWith('collect:')).toBe(true)
+  expect(leaseAction(lease, OTHER, seen.clock.now())).toBe('follow')
+  await pass(seen, 15_000, 1_000)
+  expect(await running).toBe('relay collect:\n  @default_bot: collected, 1 saved')
+  expect(itemsOf(seen).map(item => item.file)).toEqual(['video.mp4'])
+  expect(JSON.parse(seen.files.get(LEASE) ?? '{}')).toMatchObject({ sessionId: '' })
+})
+
+// Guards: a run that lost its lease mid-download keeps writing, so two readers write the same bot's files.
+test('a collect run whose lease is taken mid-run writes nothing more for that bot', { plugins, options: ONE }, async ($, on) => {
+  const seen = world(on, { env: { RELAY_COLLECT: '1' } })
+  fakeHub(on)
+  await collectRun($)
+  seen.hasCurl = true
+  seen.curlMs = 40_000
+  share(seen, { media: { field: 'video', size: 5_000_000 } })
+  share(seen, { text: 'after the video' })
+  const running = relay($, 'collect')
+  await pass(seen, 15_000, 1_000)
+  const taken = JSON.stringify({ sessionId: OTHER, heartbeatAt: seen.clock.now(), since: seen.clock.now() })
+  seen.files.set(LEASE, taken)
+  await pass(seen, 30_000, 1_000)
+  expect(await running).toBe('relay collect:\n  @default_bot: stopped: another reader took the bot, 0 saved')
+  expect(itemsOf(seen)).toEqual([])
+  expect([...seen.files.keys()].filter(path => /\/(poll|pending|items)-/.test(path))).toEqual([])
+  expect(isTmp(seen)).toEqual([])
+  expect(seen.files.get(LEASE)).toBe(taken)
 })
 
 // Guards: the scheduled job, run 288 times a day, costs calls or leaves files when no bot is linked.
@@ -324,8 +467,8 @@ test('a scheduled collect run writes no session file, says nothing to the hub, g
   expect([...seen.files.keys()].filter(path => path.includes('/sessions/') || path.startsWith(`${DIR}/log/${ME}`))).toEqual([])
   expect(hub.channels).toEqual([])
   expect(hub.published).toEqual([])
-  expect(JSON.parse(seen.files.get(`${DIR}/lease-telegram-111111.json`) ?? '{}')).toMatchObject({ sessionId: '' })
-  expect(linesOf(seen, `${DIR}/log/collect.jsonl`)).toEqual([expect.objectContaining({ ok: true, bots: [{ bot: 'default_bot', result: 'collected', saved: [{ id: itemsOf(seen)[0]?.id, kind: 'text' }] }] })])
+  expect(JSON.parse(seen.files.get(LEASE) ?? '{}')).toMatchObject({ sessionId: '' })
+  expect(linesOf(seen, `${DIR}/log/collect.jsonl`)).toEqual([expect.objectContaining({ ok: true, bots: [{ bot: '@default_bot', result: 'collected', saved: [{ key: itemsOf(seen)[0]?.key, kind: 'text' }] }] })])
   expect(sentTo(seen)).toEqual([])
 })
 
@@ -337,10 +480,10 @@ test('an inbox-only bot (telegramInboxTokens) is read by an open session even wi
   share(seen, { token: INBOX_TOKEN, media: { field: 'voice' } })
   say(seen, { from: OWNER, text: 'to the default bot' })
   await pass(seen, 3_000)
-  expect(itemsOf(seen).map(item => [item.bot, item.kind])).toEqual([['memory_bot', 'voice']])
+  expect(itemsOf(seen).map(item => [item.bot, item.bot_name, item.kind])).toEqual([[INBOX_BOT, 'memory_bot', 'voice']])
   expect(updatesCalls(seen).every(call => call.token === INBOX_TOKEN)).toBe(true)
   expect(seen.tg.calls.filter(call => call.method === 'sendMessage')).toEqual([])
-  expect(await relay($, 'status')).toContain('@memory_bot → second-nature: read by this session; 1 saved today')
+  expect(await relay($, 'status')).toContain(`@memory_bot (${INBOX_BOT}) → second-nature: read by this session; 1 saved today`)
 })
 
 // ── What the owner sees ──────────────────────────────────────────────────────────────────────────────
@@ -353,9 +496,9 @@ test('/relay status shows each inbox bot, unsorted items, asks waiting, mailboxe
   share(seen, { text: 'one' })
   await pass(seen, 2_000)
   const [item] = itemsOf(seen)
-  seen.files.set(`${DIR}/done/second-nature.jsonl`, `${item?.id}\n`)
+  seen.files.set(`${DIR}/done/second-nature.jsonl`, `${JSON.stringify({ key: item?.key })}\n`)
   const status = await relay($, 'status')
-  expect(status).toContain('@default_bot → second-nature: read by this session; 1 saved today')
+  expect(status).toContain(`@default_bot (${BOT}) → second-nature: read by this session; 1 saved today`)
   expect(status).toContain('@ghost_bot → research: no token for this bot')
   expect(status).toContain('inboxRoutes: @ghost_bot has no working token')
   expect(status).toContain('Asks waiting: ci-watch ("reads CI links you send")')
@@ -395,18 +538,25 @@ test('/relay schedule on writes the OS job for the system and installs it; off t
 
 // ── The rules and the adapter on their own ───────────────────────────────────────────────────────────
 
-// Guards: the sorter's order changes, a tag is read from the middle of a text, or inboxRoutes is misread.
-test('the sorter\'s rules and inboxRoutes, without Telegram', () => {
+// Guards: the sorter's order changes, a tag is read from the middle of a text, a file name becomes a path, or inboxRoutes is misread.
+test('the sorter\'s rules, file names and inboxRoutes, without Telegram', () => {
   const route = { bot: 'b', plugins: ['research', 'second-nature', 'ci'], fallback: 'research' }
-  const tagOf = (plugin: string) => (plugin === 'second-nature' ? '#sn' : plugin)
-  expect(sortItem({ ...route, plugins: ['only'], fallback: undefined }, '#sn x', [], tagOf)).toEqual({ to: ['only'], by: 'only' })
-  expect(sortItem(route, '#sn x', ['ci'], tagOf)).toEqual({ to: ['ci'], by: 'reply' })
-  expect(sortItem(route, '#SN #ci x', [], tagOf)).toEqual({ to: ['second-nature', 'ci'], by: 'tag' })
-  expect(sortItem(route, 'see #sn later', [], tagOf)).toEqual({ to: ['research'], by: 'default' })
-  expect(sortItem({ ...route, fallback: undefined }, 'x', ['not-linked'], tagOf)).toEqual({ ask: ['research', 'second-nature', 'ci'] })
+  const { tagsOf } = routeTags(route, { 'second-nature': '#sn', ci: '#build' })
+  expect(tagsOf('second-nature')).toEqual(['second-nature', 'sn'])
+  expect(sortItem({ ...route, plugins: ['only'], fallback: undefined }, '#sn x', [], tagsOf)).toEqual({ to: ['only'], by: 'only' })
+  expect(sortItem(route, '#sn x', ['ci'], tagsOf)).toEqual({ to: ['ci'], by: 'reply' })
+  expect(sortItem(route, '#SN #build x', [], tagsOf)).toEqual({ to: ['second-nature', 'ci'], by: 'tag' })
+  expect(sortItem(route, '#second-nature x', [], tagsOf)).toEqual({ to: ['second-nature'], by: 'tag' })
+  expect(sortItem(route, '#elsewhere x', [], tagsOf)).toEqual({ to: ['research'], by: 'default' })
+  expect(sortItem(route, 'see #sn later', [], tagsOf)).toEqual({ to: ['research'], by: 'default' })
+  expect(sortItem({ ...route, fallback: undefined }, 'x', ['not-linked'], tagsOf)).toEqual({ ask: ['research', 'second-nature', 'ci'] })
+  const clash = routeTags(route, { 'second-nature': '#sn', ci: '#SN', research: '#ci' })
+  expect(clash.clashes).toEqual([{ tag: 'ci', plugins: ['research'] }, { tag: 'sn', plugins: ['second-nature', 'ci'] }])
+  expect([clash.tagsOf('second-nature'), clash.tagsOf('research')]).toEqual([['second-nature'], ['research']])
   expect(leadingTags('  #a #b-c text #d')).toEqual(['a', 'b-c'])
-  expect(fileNameOf({ kind: 'audio', fileId: 'f', fileName: 'song' })).toBe('audio.bin')
-  expect(fileNameOf({ kind: 'document', fileId: 'f', fileName: '..\\x/y' })).toBe('document-.._x_y')
+  expect(fileNameOf({ kind: 'audio', fileId: 'f', fileName: 'song' })).toEqual({ name: 'audio.bin', original: 'song' })
+  expect(fileNameOf({ kind: 'voice', fileId: 'f' })).toEqual({ name: 'voice.oga', original: null })
+  expect(['a.PDF', 'x.tar.gz', 'n.abcdefghijk', 'n.', 'a/b.pdf', 'c:x.exe', 'é.jpg', 'x.jp g'].map(extensionOf)).toEqual(['pdf', 'gz', 'bin', 'bin', 'bin', 'bin', 'jpg', 'bin'])
   const bytes = new Uint8Array([0, 255, 1, 128, 64, 7, 9])
   expect(fromBase64(toBase64(bytes))).toEqual(bytes)
   expect(joinBase64([toBase64(bytes.subarray(0, 2)), toBase64(bytes.subarray(2))])).toEqual({ base64: toBase64(bytes), length: 7 })
