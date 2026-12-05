@@ -617,10 +617,10 @@ test('/relay schedule on writes the OS job and its cost guard and installs it; o
   const windows = jobFor({ platform: 'windows', claude: 'C:/Users/me/claude.cmd', home: HOME, dir: 'C:/Users/me/.claude/plugboard/relay', minutes: 5, path: '' })
   const cmd = windows.files[1]?.text ?? ''
   expect(cmd).toContain('set RELAY_COLLECT=1\r\n')
-  expect(cmd).toContain('"C:\\Users\\me\\claude.cmd" plugin list --json > "%OUT%" 2>nul || (call :fail "claude plugin list did not run" & goto :end)\r\npowershell -NoProfile -NonInteractive -Command')
+  expect(cmd).toContain('call "C:\\Users\\me\\claude.cmd" plugin list --json > "%OUT%" 2>nul || (call :fail "claude plugin list did not run" & goto :end)\r\npowershell -NoProfile -NonInteractive -Command')
   expect(cmd).toContain("$_.id -like 'relay@*' -and $_.enabled -and $_.scope -ne 'project'")
   expect(cmd).toContain('if errorlevel 1 (call :remove "relay is not installed and enabled" & goto :end)')
-  expect(cmd).toContain('"C:\\Users\\me\\claude.cmd" "-p" "--no-session-persistence" "--max-budget-usd" "0.05" "--output-format" "json" "/relay collect"')
+  expect(cmd).toContain('call "C:\\Users\\me\\claude.cmd" "-p" "--no-session-persistence" "--max-budget-usd" "0.05" "--output-format" "json" "/relay collect"')
   expect(cmd).toContain('if ($j -and ($j.num_turns -gt 0 -or $j.total_cost_usd -gt 0)) { exit 2 } elseif ($j -and $j.local_command) { exit 0 } else { exit 1 }')
   expect(cmd).toContain('if errorlevel 2 (call :remove "the run reached the model or cost money" & goto :end)\r\nif errorlevel 1 (call :fail "the run gave no result from relay" & goto :end)')
   expect(cmd).toContain('schtasks /Delete /F /TN plugboard-relay-collect >nul 2>&1')

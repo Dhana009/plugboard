@@ -156,7 +156,7 @@ plugin wants it yet (it waits in "unsorted"), so nothing read from Telegram is l
   system. (second-nature's `document-<name>` with only `/` replaced is not carried over.)
 * **Files that fail to download never hold up later messages.** Telegram's `getFile` refusing a file as too big (its
   limit is 20 MB, Bot API getFile) is final: the item is written at once without the file, `file_error` saying why.
-  relay never judges "too big" itself, so a file whose size Telegram did not report is treated the same way. Any other failed download moves the message to the bot's pending list,
+  relay never judges "too big" itself, so a file whose size Telegram did not report is tried through `$.http`, then `curl`, as above. Any other failed download moves the message to the bot's pending list,
   `pending-<bot>.json` (written by the lease holder alone, like `poll-<bot>.json`), with the Telegram file id and the
   time of the first failure; the offset moves on and the bot's later messages are saved as items as usual. Each
   collect retries every pending download that is due (the wait after each failure doubles, from 5 seconds up to 5

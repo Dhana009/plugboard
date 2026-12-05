@@ -241,7 +241,7 @@ async function writeWhole($: EngineInterface, path: string, value: unknown): Pro
 
 async function writeJson($: EngineInterface, path: string, value: unknown): Promise<void> {
   try {
-    await $.fs.write(path, JSON.stringify(value))
+    await writeWhole($, path, value)
   } catch (error) {
     $.ui.log(`${NAME}: could not write ${path}: ${messageOf(error)}`, { to: 'debug' })
   }
@@ -530,7 +530,7 @@ async function pollUpdates($: EngineInterface, rt: Runtime, bot: Bot, epoch: num
   const sessions = await readSessions($, rt)
   for (const up of fresh) {
     try {
-      await handleUpdate($, rt, bot, sessions, up)
+      await handleUpdate($, rt, bot, poll, sessions, up)
     } catch (error) {
       $.ui.log(`${NAME}: could not handle an update: ${messageOf(error)}`, { to: 'debug' })
     }
@@ -538,9 +538,8 @@ async function pollUpdates($: EngineInterface, rt: Runtime, bot: Bot, epoch: num
 }
 
 /** One update: dropped (not the owner, R10), answered in the chat, or saved as feedback (R6, R23). Sends nothing on. */
-async function handleUpdate($: EngineInterface, rt: Runtime, bot: Bot, sessions: SessionInfo[], up: RelayUpdate): Promise<void> {
-  const poll = bot.lead.poll
-  const routed = route(up, sessions, bot.ownerId, bot.key, poll?.notes ?? {})
+async function handleUpdate($: EngineInterface, rt: Runtime, bot: Bot, poll: PollState, sessions: SessionInfo[], up: RelayUpdate): Promise<void> {
+  const routed = route(up, sessions, bot.ownerId, bot.key, poll.notes ?? {})
   const net = netOf($)
   if ('drop' in routed) return
   if ('say' in routed) {
@@ -551,7 +550,7 @@ async function handleUpdate($: EngineInterface, rt: Runtime, bot: Bot, sessions:
   if ('note' in routed) {
     await bot.adapter.answerTap(net, bot.token, routed.tapId, '')
     const asked = await bot.adapter.askNote(net, bot.token, up.chat, routed.note.messageId, SAY.notePrompt(routed.note.about ?? ''), SAY.notePlaceholder)
-    if (asked.ok && asked.messageId !== undefined && poll !== undefined) {
+    if (asked.ok && asked.messageId !== undefined) {
       poll.notes = Object.fromEntries([...Object.entries(poll.notes ?? {}), [asked.messageId, routed.note.messageId]].slice(-NOTES_KEEP))
       await writeJson($, paths.poll(rt, bot), poll)
     }
@@ -703,12 +702,13 @@ async function takeUpdates($: EngineInterface, rt: Runtime, bot: Bot, poll: Poll
         const taken = await takeMessage(ctx, up)
         if (taken.status === 'pending') {
           addPending(ctx, up, taken.reason, await $.clock.now())
-          await saveInbox($, rt, bot, ctx)
         } else if (taken.status === 'saved') saved.push(taken.entry)
+        // The reader's files first, then the offset: a crash between them re-reads the message, never loses its entry.
+        await saveInbox($, rt, bot, ctx)
         poll.offset = past
         poll.seen = remember(poll.seen, [up.key])
         await savePoll()
-        if (isFeedback) await handleUpdate($, rt, bot, sessions, up)
+        if (isFeedback) await handleUpdate($, rt, bot, poll, sessions, up)
         continue
       }
       poll.offset = past
@@ -716,7 +716,7 @@ async function takeUpdates($: EngineInterface, rt: Runtime, bot: Bot, poll: Poll
       await savePoll()
       const answer = up.from === bot.ownerId && up.isPrivate ? await takeTap(ctx, up) : undefined
       if (answer !== undefined && up.tap !== undefined) await bot.adapter.answerTap(net, bot.token, up.tap.tapId, answer)
-      else await handleUpdate($, rt, bot, sessions, up)
+      else await handleUpdate($, rt, bot, poll, sessions, up)
     }
     poll.offset = next
     await savePoll()

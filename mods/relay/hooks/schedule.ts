@@ -200,7 +200,8 @@ export function jobFor(input: JobInput): Job {
   }
   // Task Scheduler opens a console window for a .cmd every run; wscript (a windowless host) starts it hidden instead,
   // through a two-line .vbs whose Run asks for window style 0 (hidden). The .cmd is the cost guard; PowerShell (part of
-  // Windows) reads the two JSON answers. Checked as text only, not on a real Windows machine.
+  // Windows) reads the two JSON answers. claude may be a .cmd (npm), so each run of it starts with `call`: a batch file
+  // run without `call` never hands control back. Checked as text only, not on a real Windows machine.
   const hidden = first ?? ''
   const script = second ?? ''
   const configDir = input.configDir === undefined || input.configDir === '' ? [] : [`set "CLAUDE_CONFIG_DIR=${winPath(input.configDir)}"`]
@@ -219,11 +220,11 @@ export function jobFor(input: JobInput): Job {
     `cd /d "${winPath(input.dir)}"`,
     `if not exist "${winPath(input.dir)}\\log" mkdir "${winPath(input.dir)}\\log"`,
     `set "OUT=%TEMP%\\${JOB_NAME}-%RANDOM%.json"`,
-    `${claude} plugin list --json > "%OUT%" 2>nul || (call :fail "claude plugin list did not run" & goto :end)`,
+    `call ${claude} plugin list --json > "%OUT%" 2>nul || (call :fail "claude plugin list did not run" & goto :end)`,
     `powershell -NoProfile -NonInteractive -Command "${parse}; if ($null -eq $j) { exit 2 } elseif ($j | Where-Object { $_.id -like 'relay@*' -and $_.enabled -and $_.scope -ne 'project' }) { exit 0 } else { exit 1 }"`,
     'if errorlevel 2 (call :fail "claude plugin list gave nothing" & goto :end)',
     'if errorlevel 1 (call :remove "relay is not installed and enabled" & goto :end)',
-    `${claude} ${COMMAND_ARGS.map(arg => `"${arg}"`).join(' ')} > "%OUT%" 2>>"${winPath(errors)}"`,
+    `call ${claude} ${COMMAND_ARGS.map(arg => `"${arg}"`).join(' ')} > "%OUT%" 2>>"${winPath(errors)}"`,
     `powershell -NoProfile -NonInteractive -Command "${parse}; if ($j -and ($j.num_turns -gt 0 -or $j.total_cost_usd -gt 0)) { exit 2 } elseif ($j -and $j.local_command) { exit 0 } else { exit 1 }"`,
     'if errorlevel 2 (call :remove "the run reached the model or cost money" & goto :end)',
     'if errorlevel 1 (call :fail "the run gave no result from relay" & goto :end)',
