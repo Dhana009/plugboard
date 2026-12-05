@@ -136,6 +136,17 @@ export function readInboxSettings(options: Readonly<Record<string, unknown>>, pr
 export const routeOf = (routes: readonly InboxRoute[], username: string): InboxRoute | undefined =>
   routes.find(one => one.bot.toLowerCase() === username.replace(/^@/, '').toLowerCase())
 
+/**
+ * The person's home folder: HOME, else USERPROFILE (Windows sets it, and usually not HOME), else HOMEDRIVE and
+ * HOMEPATH. Backslashes become `/` (Windows takes both) and a trailing one is dropped, so relay's paths join the same everywhere.
+ */
+export function homeOf(env: { HOME?: string; USERPROFILE?: string; HOMEDRIVE?: string; HOMEPATH?: string }): string {
+  const found = [env.HOME, env.USERPROFILE, env.HOMEDRIVE !== undefined && env.HOMEDRIVE !== '' && env.HOMEPATH !== undefined && env.HOMEPATH !== '' ? `${env.HOMEDRIVE}${env.HOMEPATH}` : '']
+    .map(value => (value ?? '').trim())
+    .find(value => value !== '') ?? ''
+  return found.replace(/\\/g, '/').replace(/\/+$/, '')
+}
+
 /** The token a session uses: the project pair whose folder holds its working folder, else the default (R11, R12). */
 export function tokenFor(bot: BotSettings, cwd: string, home: string): { token: string; folder?: string } {
   const at = (folder: string): string => (folder.startsWith('~') ? `${home.replace(/\/+$/, '')}${folder.slice(1)}` : folder)

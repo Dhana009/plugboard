@@ -173,7 +173,8 @@ Only your own messages in the private chat are kept (`telegramOwnerId`); anyone 
   file that fails to download for any other reason waits on a pending list and is tried again on every read, while
   the bot's later messages are saved as usual; after `inboxGiveUpHours` its message is kept without the file.
 * On a bot that also carries relay's notices, notes, taps and reactions on those notices are feedback as before. A
-  reply to a plugin's notice is also kept for that plugin when it is linked to the bot.
+  reply to one of relay's messages is also kept as a message: for the notice's plugin when it is linked to the bot,
+  else sorted by the other rules.
 
 ### Who reads a bot
 
@@ -182,7 +183,9 @@ replies) or, with no session reading it, the scheduled run: `claude -p --no-sess
 started by your system every `inboxCollectMinutes`. That run makes no model call (cost 0, about 8 seconds), writes no
 session file and leaves any bot a session reads alone. `/relay schedule on` writes the job, named
 `plugboard-relay-collect`: a launchd agent on macOS (`~/Library/LaunchAgents`), a systemd user timer on Linux
-(`~/.config/systemd/user`), a Task Scheduler task on Windows. `/relay schedule off` removes it. Files over 4 MB are
+(`~/.config/systemd/user`), a Task Scheduler task on Windows (it starts `wscript` on a small
+`plugboard-relay-collect.vbs` in relay's folder, which runs `plugboard-relay-collect.cmd` hidden, so no window opens
+every few minutes). On Windows, relay's folder is under `USERPROFILE` when `HOME` is not set. `/relay schedule off` removes it. Files over 4 MB are
 downloaded with `curl` (on macOS, most Linux systems and Windows 10 and later); the bot's address goes to curl on its
 standard input, never in the process list. While a run works it renews the bot's lease every 10 seconds, and it
 stops work on a bot at once if another reader takes it over.
@@ -296,6 +299,7 @@ Only files under `~/.claude/plugboard/relay/`, one writer per file:
 | `mail/<plugin>.jsonl`, `mail/_unsorted.jsonl` | the items sorted to each plugin, and those waiting for "Who is this for?" |
 | `asks/<plugin>.json`, `done/<plugin>.jsonl`, `items/…/by/<plugin>/` | written by the plugin, read by relay |
 | `asks-told.json` | the asks relay has told you about on the hub |
+| `plugboard-relay-collect.cmd`, `.vbs` | on Windows only, the scheduled job's two small files |
 | `log/collect.jsonl`, `log/collect-errors.txt` | one line per scheduled run (bots, results, item ids and kinds, never text; last 50), and what the job printed on errors |
 
 Tokens are never written there: they live in Claude Code's secure storage (`/config`). Besides these, relay writes

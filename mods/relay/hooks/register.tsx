@@ -43,7 +43,7 @@ import type { FeedbackValue } from './routing'
 import type { SessionInfo } from './routing'
 import { jobFor, jobPaths } from './schedule'
 import type { Platform } from './schedule'
-import { KINDS, allTokens, readBot, readInboxSettings, readSettings, routeOf, tokenFor } from './settings'
+import { KINDS, allTokens, homeOf, readBot, readInboxSettings, readSettings, routeOf, tokenFor } from './settings'
 import type { InboxRoute, InboxSettings, Settings } from './settings'
 
 /** The buttons under a plugin's notice while feedback is on (R23). */
@@ -655,14 +655,12 @@ async function takeUpdates($: EngineInterface, rt: Runtime, bot: Bot, poll: Poll
       if (isOwnerMessage(up, bot.ownerId)) {
         const isReplyToItem = up.replyTo !== undefined && ctx.state.entries.some(one => one.messageId === up.replyTo && one.chat === up.chat)
         const isFeedback = up.replyTo !== undefined && !isReplyToItem && isRelayMessage(sessions, bot, poll, up.chat, up.replyTo)
-        const source = isFeedback && up.replyTo !== undefined ? ctx.sourceOf(up.replyTo) : undefined
-        if (!isFeedback || (source !== undefined && reader.route.plugins.includes(source))) {
-          const taken = await takeMessage(ctx, up)
-          if (taken.status === 'pending') {
-            addPending(ctx, up, taken.reason, await $.clock.now())
-            await saveInbox($, rt, bot, ctx)
-          } else if (taken.status === 'saved') saved.push(taken.entry)
-        }
+        // Every message is an item (goal 1): a reply to a notice goes to its plugin when linked (rule 1), else the rules go on.
+        const taken = await takeMessage(ctx, up)
+        if (taken.status === 'pending') {
+          addPending(ctx, up, taken.reason, await $.clock.now())
+          await saveInbox($, rt, bot, ctx)
+        } else if (taken.status === 'saved') saved.push(taken.entry)
         poll.offset = past
         poll.seen = remember(poll.seen, [up.key])
         await savePoll()
@@ -1033,7 +1031,14 @@ async function checkInbox($: EngineInterface, rt: Runtime): Promise<void> {
 }
 
 async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
-  rt.home = ((await $.env.get('HOME').catch(() => undefined)) ?? '').replace(/\/+$/, '')
+  // HOME, else (on Windows, where it is usually unset) USERPROFILE, else HOMEDRIVE and HOMEPATH. Literal names: the engine lists them.
+  const variable = (value: string | undefined): string => value ?? ''
+  rt.home = homeOf({
+    HOME: variable(await $.env.get('HOME').catch(() => undefined)),
+    USERPROFILE: variable(await $.env.get('USERPROFILE').catch(() => undefined)),
+    HOMEDRIVE: variable(await $.env.get('HOMEDRIVE').catch(() => undefined)),
+    HOMEPATH: variable(await $.env.get('HOMEPATH').catch(() => undefined)),
+  })
   rt.dir = `${rt.home}/${STATE_DIR}`
   rt.me = await $.session.id()
   rt.root = await $.session.root().catch(() => '')

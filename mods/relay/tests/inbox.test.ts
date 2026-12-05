@@ -8,7 +8,7 @@ import type { RelayNet } from '../types'
 import { telegram } from '../hooks/adapters/telegram'
 import { extensionOf, fileNameOf, fromBase64, joinBase64, leadingTags, routeTags, sortItem, toBase64 } from '../hooks/inbox'
 import { leaseAction, parseLease } from '../hooks/lease'
-import { readInboxSettings } from '../hooks/settings'
+import { homeOf, readInboxSettings } from '../hooks/settings'
 import { jobFor } from '../hooks/schedule'
 import { ALL, DIR, HOME, INBOX_TOKEN, ME, ON, OTHER, OWNER, ROOT, STRANGER, TOKEN, lead, otherSession, pass, relay, say, sentTo, share, tap, world } from './fake'
 import type { World } from './fake'
@@ -288,6 +288,22 @@ test('on a bot with three plugins: tags (asked and by name), a reply, a reply to
   expect(hub.published.filter(event => event.topic === 'x.relay.item')).toHaveLength(7)
 })
 
+// Guards: a reply to a notice of a plugin not linked to the inbox bot is lost, or stops being feedback.
+test('a reply to the notice of a plugin not linked to the bot is feedback, and an item the other rules sort (here the default)', { plugins, options: { ...ALL, inboxRoutes: '@default_bot=research*,second-nature' } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await lead($, seen)
+  await hubNotify($, { level: 'info', title: 'Deploy finished', topic: 'deploy.finished' })
+  await seen.clock.advance(100)
+  const notice = sentTo(seen).at(-1)
+  share(seen, { text: 'took too long', replyTo: notice?.id })
+  await pass(seen, 2_000)
+  const [item] = itemsOf(seen)
+  expect(item?.reply_to).toBe(String(notice?.id))
+  expect(mailOf(seen, 'research')).toEqual([item?.key])
+  expect(linesOf(seen, `${DIR}/feedback/${BOT}.jsonl`)).toEqual([expect.objectContaining({ kind: 'note', value: 'took too long', messageId: String(notice?.id) })])
+})
+
 // Guards: a tag meant for a plugin on another bot, or one two plugins share, sends a message to the wrong plugin.
 test('a tag of a plugin not linked to the bot is plain text; an asked tag two plugins share counts for neither', { plugins, options: { ...ON, inboxRoutes: '@default_bot=research*,alpha,beta; @memory_bot=ci-watch' } }, async ($, on) => {
   const ask = (plugin: string, tag: string) => [`${DIR}/asks/${plugin}.json`, JSON.stringify({ plugin, why: '', tag })]
@@ -533,7 +549,27 @@ test('/relay schedule on writes the OS job for the system and installs it; off t
   const windows = jobFor({ platform: 'windows', claude: 'C:/Users/me/claude.exe', home: HOME, dir: 'C:/Users/me/.claude/plugboard/relay', minutes: 5, path: '' })
   expect(windows.files[0]?.text).toContain('set RELAY_COLLECT=1\r\n')
   expect(windows.files[0]?.text).toContain('"C:\\Users\\me\\claude.exe" "-p" "--no-session-persistence" "/relay collect"')
-  expect(windows.on[0]).toEqual(['schtasks', '/Create', '/F', '/TN', 'plugboard-relay-collect', '/SC', 'MINUTE', '/MO', '5', '/TR', '"C:\\Users\\me\\.claude\\plugboard\\relay\\plugboard-relay-collect.cmd"'])
+  // Started hidden: Task Scheduler runs wscript (no console window) on a .vbs that runs the .cmd with window style 0.
+  expect(windows.files[1]?.path).toBe('C:/Users/me/.claude/plugboard/relay/plugboard-relay-collect.vbs')
+  expect(windows.files[1]?.text).toContain('CreateObject("WScript.Shell").Run """C:\\Users\\me\\.claude\\plugboard\\relay\\plugboard-relay-collect.cmd""", 0, True')
+  expect(windows.on[0]).toEqual(['schtasks', '/Create', '/F', '/TN', 'plugboard-relay-collect', '/SC', 'MINUTE', '/MO', '5', '/TR', 'wscript.exe //B //Nologo "C:\\Users\\me\\.claude\\plugboard\\relay\\plugboard-relay-collect.vbs"'])
+})
+
+// Guards: on Windows, where HOME is usually unset, relay's files land in "/.claude/…" or nowhere, so nothing is collected.
+test('the home folder is HOME, else USERPROFILE, else HOMEDRIVE and HOMEPATH: a collect run on Windows saves under the profile', { plugins, options: ONE }, async ($, on) => {
+  expect(homeOf({ HOME: '/home/dana/', USERPROFILE: 'C:\\Users\\x' })).toBe('/home/dana')
+  expect(homeOf({ HOME: '', USERPROFILE: 'C:\\Users\\dana' })).toBe('C:/Users/dana')
+  expect(homeOf({ HOMEDRIVE: 'D:', HOMEPATH: '\\Users\\dana' })).toBe('D:/Users/dana')
+  expect(homeOf({})).toBe('')
+  const seen = world(on, { env: { HOME: '', USERPROFILE: 'C:\\Users\\dana', RELAY_COLLECT: '1' }, platform: 'windows' })
+  fakeHub(on)
+  await collectRun($)
+  share(seen, { text: 'sent from a Windows machine' })
+  expect(await relay($, 'collect')).toBe('relay collect:\n  @default_bot: collected, 1 saved')
+  const item = [...seen.files.keys()].find(path => path.endsWith('/item.json'))
+  // The test runs on a Mac or Linux host, whose engine reads "C:/…" as a relative path: what counts is the folder relay asked for.
+  expect(item).toContain(`C:/Users/dana/.claude/plugboard/relay/items/${BOT}/`)
+  expect([...seen.files.keys()].filter(path => !path.includes('C:/Users/dana/.claude/plugboard/relay/'))).toEqual([])
 })
 
 // ── The rules and the adapter on their own ───────────────────────────────────────────────────────────

@@ -43,7 +43,7 @@ const winPath = (path: string): string => path.replace(/\//g, '\\')
 export function jobPaths(platform: Platform, home: string, dir: string): string[] {
   if (platform === 'macos') return [`${home}/Library/LaunchAgents/${JOB_NAME}.plist`]
   if (platform === 'linux') return [`${home}/.config/systemd/user/${JOB_NAME}.service`, `${home}/.config/systemd/user/${JOB_NAME}.timer`]
-  return [`${dir}/${JOB_NAME}.cmd`]
+  return [`${dir}/${JOB_NAME}.cmd`, `${dir}/${JOB_NAME}.vbs`]
 }
 
 export function jobFor(input: JobInput): Job {
@@ -116,7 +116,10 @@ export function jobFor(input: JobInput): Job {
       off: [['systemctl', '--user', 'disable', '--now', `${JOB_NAME}.timer`], ['systemctl', '--user', 'daemon-reload']],
     }
   }
+  // Task Scheduler opens a console window for a .cmd every run; wscript (a windowless host) starts it hidden instead,
+  // through a two-line .vbs whose Run asks for window style 0 (hidden). Checked as text only, not on a real Windows machine.
   const script = first ?? ''
+  const hidden = second ?? ''
   const text = [
     '@echo off',
     `set ${COLLECT_ENV}=1`,
@@ -124,9 +127,14 @@ export function jobFor(input: JobInput): Job {
     `"${winPath(input.claude)}" ${COMMAND_ARGS.map(arg => `"${arg}"`).join(' ')} >NUL 2>>"${winPath(errors)}"`,
     '',
   ].join('\r\n')
+  const vbs = [
+    "' plugboard relay: runs the collect job with no window (Task Scheduler starts this file with wscript).",
+    `CreateObject("WScript.Shell").Run """${winPath(script).replace(/"/g, '""')}""", 0, True`,
+    '',
+  ].join('\r\n')
   return {
-    files: [{ path: script, text }],
-    on: [['schtasks', '/Create', '/F', '/TN', JOB_NAME, '/SC', 'MINUTE', '/MO', String(seconds / 60), '/TR', `"${winPath(script)}"`]],
+    files: [{ path: script, text }, { path: hidden, text: vbs }],
+    on: [['schtasks', '/Create', '/F', '/TN', JOB_NAME, '/SC', 'MINUTE', '/MO', String(seconds / 60), '/TR', `wscript.exe //B //Nologo "${winPath(hidden)}"`]],
     off: [['schtasks', '/Delete', '/F', '/TN', JOB_NAME]],
   }
 }
