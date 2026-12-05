@@ -304,6 +304,22 @@ test('a reply to the notice of a plugin not linked to the bot is feedback, and a
   expect(linesOf(seen, `${DIR}/feedback/${BOT}.jsonl`)).toEqual([expect.objectContaining({ kind: 'note', value: 'took too long', messageId: String(notice?.id) })])
 })
 
+// Guards: a voice note answering an unlinked plugin's notice is lost: it is no feedback (no text), so only the inbox keeps it.
+test('a voice reply to the notice of a plugin not linked to the bot is an item, sorted to the bot\'s default', { plugins, options: { ...ALL, inboxRoutes: '@default_bot=research*,second-nature' } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await lead($, seen)
+  await hubNotify($, { level: 'info', title: 'Deploy finished', topic: 'deploy.finished' })
+  await seen.clock.advance(100)
+  const notice = sentTo(seen).at(-1)
+  share(seen, { media: { field: 'voice' }, replyTo: notice?.id })
+  await pass(seen, 2_000)
+  const [item] = itemsOf(seen)
+  expect([item?.kind, item?.file, item?.reply_to]).toEqual(['voice', 'voice.oga', String(notice?.id)])
+  expect(mailOf(seen, 'research')).toEqual([item?.key])
+  expect(seen.files.has(`${DIR}/feedback/${BOT}.jsonl`)).toBe(false)
+})
+
 // Guards: a tag meant for a plugin on another bot, or one two plugins share, sends a message to the wrong plugin.
 test('a tag of a plugin not linked to the bot is plain text; an asked tag two plugins share counts for neither', { plugins, options: { ...ON, inboxRoutes: '@default_bot=research*,alpha,beta; @memory_bot=ci-watch' } }, async ($, on) => {
   const ask = (plugin: string, tag: string) => [`${DIR}/asks/${plugin}.json`, JSON.stringify({ plugin, why: '', tag })]
