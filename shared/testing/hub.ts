@@ -1,6 +1,6 @@
 /**
  * shared/testing/hub.ts — a stand-in for mods-hub in a mod's tests, so the hub-present path is tested without
- * the hub (docs/MOD_CONTRACT.md section 9). Vendored as `tests/hub.ts`:
+ * the hub (docs/MOD_CONTRACT.md section 10). Vendored as `tests/hub.ts`:
  * `node scripts/sync-shared.mjs add <mod> fake-hub` (it imports the hub's contract from `../types/mods-hub`,
  * which `add <mod> hub-client` lays). Import it as `import { fakeHub } from './hub'`.
  *

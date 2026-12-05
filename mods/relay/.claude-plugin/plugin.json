@@ -1,7 +1,7 @@
 {
   "name": "relay",
-  "version": "0.2.3",
-  "description": "Reaches you on your phone (Telegram first) when an agent in any project needs you: a permission waiting at the keyboard, questions, blocks, finished jobs and plugins' notices, each kind off until you turn it on; your replies go back to the session that asked.",
+  "version": "0.3.0",
+  "description": "Reaches you on your phone (Telegram first) when an agent in any project needs you: a permission waiting at the keyboard, questions, blocks, finished jobs and plugins' notices, each kind off until you turn it on. As an inbox, it collects what you send your bots (text, links, voice, photos, files) for the plugins that asked, with no chat open.",
   "author": {
     "name": "Dhana009",
     "url": "https://github.com/Dhana009"
@@ -15,7 +15,8 @@
     "channel",
     "telegram",
     "notifications",
-    "permissions"
+    "permissions",
+    "inbox"
   ],
   "dependencies": [
     "mods-hub"
@@ -119,6 +120,49 @@
       "title": "Your Telegram user id",
       "description": "Your numeric Telegram user id: only its replies, taps and reactions are kept; anyone else is ignored. /relay setup lists the ids that wrote to your bot.",
       "default": ""
+    },
+    "inboxRoutes": {
+      "type": "string",
+      "title": "Inbox routes",
+      "description": "The bots relay collects for, and the plugins each serves: @bot=plugin,plugin separated by ;, a * after the bot's default plugin, like @my_memory_bot=second-nature; @my_main_bot=research*,ci-watch. Empty: no inbox.",
+      "default": ""
+    },
+    "telegramInboxTokens": {
+      "type": "string",
+      "title": "Telegram inbox bots",
+      "description": "Tokens of bots used only as inboxes, comma-separated (a bot in Inbox routes may also be your default or a project bot). Read whether or not relay sends.",
+      "sensitive": true,
+      "default": ""
+    },
+    "inboxCollectMinutes": {
+      "type": "number",
+      "title": "Collect every (minutes)",
+      "description": "How often the scheduled run (/relay schedule on) collects the inbox bots while no session reads them.",
+      "default": 5
+    },
+    "inboxAboutMinutes": {
+      "type": "number",
+      "title": "Voice note goes with a link within (minutes)",
+      "description": "A voice note or audio sent this soon after a link belongs with that link (the item's \"about\").",
+      "default": 10
+    },
+    "inboxGiveUpHours": {
+      "type": "number",
+      "title": "Retry a failing download for (hours)",
+      "description": "A file that fails to download waits on a pending list and is tried again on every read (later messages are saved as usual); after this long its message is kept without the file.",
+      "default": 24
+    },
+    "inboxSavedReaction": {
+      "type": "string",
+      "title": "Reaction when saved",
+      "description": "Put on your message when relay has saved it; one emoji from Telegram's reaction list. Empty puts none.",
+      "default": "🤝"
+    },
+    "inboxDoneReaction": {
+      "type": "string",
+      "title": "Reaction when done",
+      "description": "Replaces it once every plugin the message went to has marked it done; one emoji from Telegram's reaction list. Empty puts none.",
+      "default": "👍"
     }
   }
 }

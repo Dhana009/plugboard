@@ -53,3 +53,25 @@ export const CANDIDATES_KEEP = 5
 
 /** The longest text kept of a body or a command shown in a message, before the app's own limit. */
 export const TEXT_KEEP = 3_000
+
+// ── Inbox v1 (docs/design/relay-inbox-v1.md) ──────────────────────────────────────────────────────────
+
+/** A file whose reported size is at most this is downloaded through the engine (every `$.http` call carries at most 4 MiB); a larger one by curl. */
+export const HTTP_FILE_MAX = 4_194_304
+/** How long one download may take: through the engine, and by curl (a process runs ten minutes at most). */
+export const HTTP_FILE_TIMEOUT_MS = 120_000
+export const CURL_TIMEOUT_MS = 590_000
+/** How many recent items a bot's reader remembers (for `about`, replies and taps); items waiting for "done" are kept too. */
+export const ITEMS_KEEP = 1_000
+/** How many lines log/collect.jsonl keeps (one per scheduled run). */
+export const COLLECT_LOG_KEEP = 50
+/** The most getUpdates calls one collect run makes per bot (each brings up to 100 updates). */
+export const COLLECT_ROUNDS = 20
+/** The environment variable the scheduled job sets, so its run leaves no session file and says nothing to the hub. */
+export const COLLECT_ENV = 'RELAY_COLLECT'
+/** A collect run's name in a bot's lease, so /relay status can tell it from a session. */
+export const COLLECT_READER = 'collect:'
+/** The OS job `/relay schedule on` writes, by the same name on every system. */
+export const JOB_NAME = 'plugboard-relay-collect'
+/** The fallback numbers of the inbox settings (plugin.json has the same defaults). */
+export const INBOX_DEFAULTS = { collectMinutes: 5, aboutMinutes: 10, giveUpHours: 24, savedReaction: '🤝', doneReaction: '👍' } as const

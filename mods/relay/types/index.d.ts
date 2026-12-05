@@ -39,7 +39,65 @@ export type RelayUpdate = {
   reaction?: string[]
   /** The text of the message a tap or a reply is about, as the app sent it back (for the feedback file). */
   about?: string
+  /** When a message was sent, in milliseconds since the epoch (absent when the app did not say). Inbox v1. */
+  date?: number
+  /** The file a message carries, if any (inbox v1). */
+  media?: RelayMedia
+  /** Every link in the message's text or caption, in order, once each (inbox v1; absent when none). */
+  links?: string[]
 }
+
+/** A file a message carries, as the core needs it to save the file beside its item (inbox v1). */
+export type RelayMedia = {
+  /** A round video note is a `video`. */
+  kind: 'voice' | 'audio' | 'photo' | 'video' | 'document'
+  /** The app's id of the file, to ask for its download address. */
+  fileId: string
+  /** The name the sender's file had (audio and documents), when the app says. */
+  fileName?: string
+  /** Its size in bytes, when the app says. */
+  size?: number
+}
+
+/** Where a file can be downloaded from, or why not. `isTooBig`: the app refused this file as too big, for good. */
+export type RelayFile = { ok: boolean; path?: string; size?: number; reason?: string; isTooBig?: boolean; isUnreachable?: boolean }
+
+/**
+ * One saved message of an inbox bot: `item.json` in `items/<bot>/<yyyy-mm-dd>/<update id>/`, written once. The inbox
+ * contract, v1: fields may be added, none removed or changed (README, "The inbox contract").
+ */
+export type RelayItem = {
+  v: 1
+  /** `<bot>/<id>`: unique on the computer. Mailboxes, the unsorted list and done marks name items by it. */
+  key: string
+  /** `u:<update id>`: unique for its bot only. */
+  id: string
+  /** relay's key for the bot, `telegram-<numeric bot id>`: it never changes, even if the bot is renamed. */
+  bot: string
+  /** The bot's username, for people. */
+  bot_name: string
+  /** When the owner sent it, ISO 8601 with the computer's offset. */
+  date: string
+  kind: 'text' | 'link' | 'voice' | 'audio' | 'photo' | 'video' | 'document' | 'other'
+  text: string
+  links: string[]
+  /** The file's name in the item's folder, `<kind>.<ext>`, or null. */
+  file: string | null
+  /** The name the sender gave the file, as text only (never a path), or null. */
+  file_name: string | null
+  /** Why the message's file is not there, or null. */
+  file_error: string | null
+  /** The id of the item this one belongs with, or null. */
+  about: string | null
+  /** The app's id of the message this one replies to, or null. */
+  reply_to: string | null
+} & { [app: string]: unknown }
+
+/** One line of `mail/<plugin>.jsonl` (and `mail/_unsorted.jsonl`): an item, by its key and its folder. */
+export type RelayMail = { key: string; path: string; at: number }
+
+/** Published as `x.relay.item` in an open session when an item is sorted to a plugin. */
+export type RelayItemEvent = { plugin: string; key: string; path: string }
 
 /** One mark the owner left on a message (a note, a tap, a reaction): a line of `feedback/<bot>.jsonl`, never sent on. */
 export type RelayFeedback = {
@@ -79,4 +137,12 @@ export type RelayAdapter = {
   askNote: (net: RelayNet, token: string, chat: string, messageId: string, prompt: string, placeholder: string) => Promise<RelaySent>
   /** Takes the buttons off a message once its question is settled. */
   clearButtons: (net: RelayNet, token: string, chat: string, messageId: string) => Promise<void>
+  /** Inbox v1. The place in the updates just past the update with this key: reading from it starts after that update. */
+  past?: (key: string) => string
+  /** Inbox v1. Where a message's file can be downloaded (`fileUrl` makes the address), or why not. */
+  getFile?: (net: RelayNet, token: string, fileId: string) => Promise<RelayFile>
+  /** Inbox v1. The download address of a file `getFile` found. It holds the token: never log or show it. */
+  fileUrl?: (token: string, path: string) => string
+  /** Inbox v1. Puts one emoji on a message as the bot's reaction ('' takes it off). */
+  react?: (net: RelayNet, token: string, chat: string, messageId: string, emoji: string) => Promise<{ ok: boolean; reason?: string }>
 }

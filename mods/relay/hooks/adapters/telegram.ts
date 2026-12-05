@@ -1,7 +1,9 @@
 // The only file that knows Telegram: its Bot API address, its methods and its reply shapes.
 // Adapted from Plagemes, claude-mods telegram-bridge (MIT), hooks/api.ts (parseReply, parseUpdates, scrub):
 // relay keeps plain text (no HTML), private chats only, and the core's own Update shape.
-import type { RelayAdapter, RelayButton, RelayNet, RelayUpdate } from '../../types'
+// The inbox's reading of a message (its file, its links: mediaOf, linksOf) follows second-nature's shares collector,
+// DJ's own plugin (second-nature/plugin/shares/collect.py: _file, _links; telegram.py: download).
+import type { RelayAdapter, RelayButton, RelayMedia, RelayNet, RelayUpdate } from '../../types'
 import { CALL_TIMEOUT_MS, POLL_TIMEOUT_MS } from '../constants'
 
 /** Telegram's Bot API, as of 2026: change it here and nowhere else (R20). */
@@ -10,6 +12,9 @@ export const TELEGRAM_API = 'https://api.telegram.org'
 const MAX_TEXT = 4096
 /** What the poll asks for: messages, button taps and emoji reactions (a reaction is sent only when asked for). */
 const ALLOWED_UPDATES = ['message', 'callback_query', 'message_reaction']
+/** The message fields that carry a file, in the order collect.py's _file reads them, and the kind each is. */
+const FILE_FIELDS: readonly [string, RelayMedia['kind']][] = [['voice', 'voice'], ['audio', 'audio'], ['video_note', 'video'], ['video', 'video'], ['document', 'document']]
+const URL_IN_TEXT = /https?:\/\/\S+/g
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const str = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
@@ -44,6 +49,34 @@ const nameOf = (from: Record<string, unknown>): string => {
   return first !== '' ? first : username !== '' ? `@${username}` : str(from.id)
 }
 
+/** The file a message carries: the first of voice, audio, video note, video, document, then the largest photo. */
+const mediaOf = (message: Record<string, unknown>): RelayMedia | undefined => {
+  const sized = (part: Record<string, unknown>) => (typeof part.file_size === 'number' ? { size: part.file_size } : {})
+  for (const [field, kind] of FILE_FIELDS) {
+    const part = message[field]
+    if (!isRecord(part) || str(part.file_id) === '') continue
+    const name = str(part.file_name)
+    return { kind, fileId: str(part.file_id), ...(name === '' ? {} : { fileName: name }), ...sized(part) }
+  }
+  const photos = Array.isArray(message.photo) ? message.photo.filter(isRecord) : []
+  const largest = photos.at(-1)
+  return largest === undefined || str(largest.file_id) === '' ? undefined : { kind: 'photo', fileId: str(largest.file_id), ...sized(largest) }
+}
+
+/** Every link in the text or caption, in order, once each: entities first (offsets count UTF-16 units, as JS strings do), then bare addresses. */
+const linksOf = (message: Record<string, unknown>): string[] => {
+  const text = str(message.text) || str(message.caption)
+  const entities = Array.isArray(message.entities) ? message.entities : Array.isArray(message.caption_entities) ? message.caption_entities : []
+  const found: string[] = []
+  for (const entity of entities) {
+    if (!isRecord(entity)) continue
+    if (entity.type === 'text_link') found.push(str(entity.url))
+    else if (entity.type === 'url' && typeof entity.offset === 'number' && typeof entity.length === 'number') found.push(text.slice(entity.offset, entity.offset + entity.length))
+  }
+  found.push(...(text.match(URL_IN_TEXT) ?? []))
+  return found.filter((link, index) => link !== '' && found.indexOf(link) === index)
+}
+
 /** `getUpdates` result → the core's updates (messages and taps) and the next offset. */
 const parseUpdates = (result: unknown, after: string): { items: RelayUpdate[]; next: string } => {
   const items: RelayUpdate[] = []
@@ -67,6 +100,8 @@ const parseUpdates = (result: unknown, after: string): { items: RelayUpdate[]; n
     const from = isRecord(callback?.from) ? (callback.from as Record<string, unknown>) : isRecord(message?.from) ? (message.from as Record<string, unknown>) : undefined
     if (message === undefined || chat === undefined || from === undefined) continue
     const replied = isRecord(message.reply_to_message) ? message.reply_to_message : undefined
+    const media = callback === undefined ? mediaOf(message) : undefined
+    const links = callback === undefined ? linksOf(message) : []
     items.push({
       key: `u:${raw.update_id}`,
       from: str(from.id),
@@ -79,6 +114,9 @@ const parseUpdates = (result: unknown, after: string): { items: RelayUpdate[]; n
       ...(callback !== undefined ? { tap: { tapId: str(callback.id), data: str(callback.data) } } : {}),
       ...(callback !== undefined && str(message.text) !== '' ? { about: str(message.text) } : {}),
       ...(callback === undefined && replied !== undefined && str(replied.text) !== '' ? { about: str(replied.text) } : {}),
+      ...(callback === undefined && typeof message.date === 'number' && message.date > 0 ? { date: message.date * 1000 } : {}),
+      ...(media === undefined ? {} : { media }),
+      ...(links.length === 0 ? {} : { links }),
     })
   }
   return { items, next: last >= 0 ? String(last + 1) : after }
@@ -139,6 +177,20 @@ export function telegram(base: string = TELEGRAM_API): RelayAdapter {
     },
     async clearButtons(net, token, chat, messageId) {
       await call(net, token, 'editMessageReplyMarkup', { chat_id: chat, message_id: Number(messageId), reply_markup: { inline_keyboard: [] } })
+    },
+    // An update's key is `u:<update_id>`; the offset past it is the next id.
+    past: key => String(Number(key.slice(2)) + 1),
+    async getFile(net, token, fileId) {
+      const reply = await call(net, token, 'getFile', { file_id: fileId })
+      const file = isRecord(reply.result) ? reply.result : {}
+      if (!reply.ok) return { ok: false, reason: reply.reason, ...(/too big/i.test(reply.reason) ? { isTooBig: true } : {}), ...(reply.isUnreachable ? { isUnreachable: true } : {}) }
+      if (str(file.file_path) === '') return { ok: false, reason: 'Telegram gave no file path' }
+      return { ok: true, path: str(file.file_path), ...(typeof file.file_size === 'number' ? { size: file.file_size } : {}) }
+    },
+    fileUrl: (token, path) => `${base}/file/bot${token}/${path}`,
+    async react(net, token, chat, messageId, emoji) {
+      const reply = await call(net, token, 'setMessageReaction', { chat_id: chat, message_id: Number(messageId), reaction: emoji === '' ? [] : [{ type: 'emoji', emoji }] })
+      return reply.ok ? { ok: true } : { ok: false, reason: reply.reason }
     },
   }
 }

@@ -93,7 +93,27 @@ on('session.start', async ($, e, next) => {
 - [ ] Push (bound only): `on('mods.deliver', { channel: 'telegram' }, async ($, e) => { queue(e.notice); return { value: { isDelivered: true } } })`; answer at once and send in the background. A push channel that answers `isDelivered: false` finds the notice in its pull outbox too.
 - [ ] Publish what arrives: `channel.inbound`, and `approval.answered` for approvals; a STOP from the phone is `hubStop` (section 5). Change the mode from the phone with `setMode` / `setPresence` (reason `channel`): Silent with no end is `setMode({ isSilent: true })`, for a while `setMode({ silentMinutes: 30 })`, off `setMode({ isSilent: false })`; show the Night schedule from `mode.isNightOn` and `mode.quietHours`, presence from `mode.presence` and `mode.awayMinutes`. Never keep a separate presence or quiet-hours setting.
 
-## 9. Before you finish
+## 9. Files, schedules and Windows
+
+Learned from the review of relay inbox v1 (fresheyes `w-3862c64b`, 2026-12-05, 18 findings fixed; cases in
+[`docs/evals/mod-contract/relay-inbox-review/`](evals/mod-contract/relay-inbox-review/README.md)).
+
+- [ ] **A file you cannot read is not an empty file.** When a file exists but cannot be read or parsed, or `$.fs.exists`
+  itself fails, never go on from an empty value and write over it: move it aside (`<name>.damaged-<time>`), say so in
+  the mod's status, then go on.
+- [ ] **Write state files aside, then rename them into place**, so a cut-off write leaves the old file whole.
+- [ ] **Save before you move past.** Anything read from outside that is gone once acknowledged (a Telegram offset, a
+  queue) is acknowledged only after it is saved, or put in the mod's own pending list; one failed step never stops the
+  rest for good (catch it, back off, keep polling).
+- [ ] **Paths work on Windows.** The home folder is `HOME`, else `USERPROFILE`, else `HOMEDRIVE` + `HOMEPATH`
+  (backslashes read as `/`); split paths on `/` and `\`; never build a path from text someone else chose (a sent
+  file name): use fixed names and keep their text as data.
+- [ ] **A scheduled job that starts Claude Code guards its cost.** Before `claude -p`, check the mod is installed and
+  enabled (`claude plugin list --json`) and remove the job if not; pass `--max-budget-usd`; remove the job when a run
+  shows a model call (`num_turns` or `total_cost_usd` above 0). Promises about privacy say what the code enforces:
+  files under the user's home are readable by every installed plugin.
+
+## 10. Before you finish
 
 - [ ] `check-mod.sh` passes (validate, test, tsc) and `node scripts/lint-dollar.mjs mods/<mod>` is clean.
 - [ ] Tests cover the mod **without** the hub (the fallbacks) **and with it**, the hub-present path tested without the real hub:
