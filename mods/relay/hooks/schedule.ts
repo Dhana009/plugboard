@@ -44,6 +44,10 @@ export const COMMAND_ARGS = ['-p', '--no-session-persistence', '--max-budget-usd
 
 /** The line the guard writes to log/collect-errors.txt ends with this; /relay status looks for it. */
 export const REMOVED_ITSELF = 'the job removed itself (run /relay schedule on to start it again)'
+/** A run that failed with no sign of a model call (claude could not start, no result) keeps the job: it says so. */
+export const KEEPS_RUNNING = 'the job keeps running'
+/** One line per such run in a row, the newest last; a run that works removes the file. /relay status reads it. */
+export const FAILING_FILE = 'log/collect-failing.txt'
 
 const xml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 /** A systemd value: quoted, with `%` (its specifiers) and `\\` and `"` escaped. */
@@ -69,11 +73,13 @@ function guardScript(input: JobInput, remove: readonly string[]): string {
   return [
     '#!/bin/sh',
     '# plugboard relay: the scheduled collect, written by /relay schedule on (/relay schedule off removes it).',
-    '# It never lets its text reach the model as a prompt: when relay is not installed and enabled, or a run reached the',
-    '# model, cost money or gave no result, it writes why to log/collect-errors.txt and removes its own job.',
+    '# It never lets its text reach the model as a prompt. When relay is not installed and enabled, or a run shows a model',
+    '# call (num_turns or total_cost_usd above 0), it writes why to log/collect-errors.txt and removes its own job. A run',
+    '# that only failed (claude could not start, no result) keeps the job and is counted in log/collect-failing.txt.',
     `CLAUDE=${sh(input.claude)}`,
     `DIR=${sh(input.dir)}`,
     'LOG="$DIR/log/collect-errors.txt"',
+    `FAILING="$DIR/${FAILING_FILE}"`,
     `${COLLECT_ENV}=1`,
     `export ${COLLECT_ENV}`,
     'cd "$DIR" || exit 1',
@@ -81,14 +87,26 @@ function guardScript(input: JobInput, remove: readonly string[]): string {
     'mkdir -p "$DIR/log"',
     'remove() {',
     `  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $1; ${REMOVED_ITSELF}" >> "$LOG"`,
+    '  rm -f "$FAILING"',
     ...remove.map(line => `  ${line}`),
     '  exit 0',
     '}',
-    `"$CLAUDE" plugin list --json 2>/dev/null | awk '${RELAY_ON_AWK}' || remove "relay is not installed and enabled"`,
+    'fail() {',
+    `  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $1; ${KEEPS_RUNNING}" >> "$LOG"`,
+    '  echo "$1" >> "$FAILING"',
+    '  exit 0',
+    '}',
+    '# (a) relay installed and enabled: a list that did not come is a failure, a list without relay removes the job.',
+    'LIST=$("$CLAUDE" plugin list --json 2>/dev/null) || fail "claude plugin list did not run"',
+    '[ -n "$LIST" ] || fail "claude plugin list gave nothing"',
+    `printf '%s\\n' "$LIST" | awk '${RELAY_ON_AWK}' || remove "relay is not installed and enabled"`,
+    '# (b) the run, capped, its answer as JSON.',
     `OUT=$("$CLAUDE" ${COMMAND_ARGS.map(arg => sh(arg)).join(' ')} 2>>"$LOG")`,
-    'case "$OUT" in *\'"local_command"\'*) ;; *) remove "the run gave no local command result (relay did not answer it)" ;; esac',
-    'printf \'%s\' "$OUT" | grep -q \'"num_turns": *0[,}]\' || remove "the run reached the model (num_turns above 0)"',
-    'printf \'%s\' "$OUT" | grep -q \'"total_cost_usd": *0[,}]\' || remove "the run cost money (total_cost_usd above 0)"',
+    '# (c) only a sign of a model call removes the job; any other bad run is a failure.',
+    'printf \'%s\' "$OUT" | grep -Eq \'"num_turns": *[1-9]\' && remove "the run reached the model (num_turns above 0)"',
+    'printf \'%s\' "$OUT" | grep -Eq \'"total_cost_usd": *[0-9.]*[1-9]\' && remove "the run cost money (total_cost_usd above 0)"',
+    'case "$OUT" in *\'"local_command"\'*) ;; *) fail "the run gave no result from relay (claude did not start, or relay did not answer)" ;; esac',
+    'rm -f "$FAILING"',
     'exit 0',
     '',
   ].join('\n')
@@ -187,29 +205,39 @@ export function jobFor(input: JobInput): Job {
   const script = second ?? ''
   const configDir = input.configDir === undefined || input.configDir === '' ? [] : [`set "CLAUDE_CONFIG_DIR=${winPath(input.configDir)}"`]
   const claude = `"${winPath(input.claude)}"`
-  const check = (test: string): string => `powershell -NoProfile -NonInteractive -Command "$j = Get-Content -Raw -LiteralPath $env:OUT | ConvertFrom-Json; if (${test}) { exit 0 } else { exit 1 }"`
+  const failing = `${winPath(input.dir)}\\${winPath(FAILING_FILE)}`
+  const parse = '$j = $null; try { $j = Get-Content -Raw -LiteralPath $env:OUT | ConvertFrom-Json } catch {}'
   const text = [
     '@echo off',
     'rem plugboard relay: the scheduled collect, written by /relay schedule on (/relay schedule off removes it).',
-    'rem It never lets its text reach the model as a prompt: when relay is not installed and enabled, or a run reached',
-    'rem the model, cost money or gave no result, it writes why to log\\collect-errors.txt and removes its own task.',
+    'rem It never lets its text reach the model as a prompt. When relay is not installed and enabled, or a run shows a',
+    'rem model call (num_turns or total_cost_usd above 0), it writes why to log\\collect-errors.txt and removes its own',
+    'rem task. A run that only failed keeps the task and is counted in log\\collect-failing.txt.',
     'setlocal',
     `set ${COLLECT_ENV}=1`,
     ...configDir,
     `cd /d "${winPath(input.dir)}"`,
+    `if not exist "${winPath(input.dir)}\\log" mkdir "${winPath(input.dir)}\\log"`,
     `set "OUT=%TEMP%\\${JOB_NAME}-%RANDOM%.json"`,
-    `${claude} plugin list --json > "%OUT%" 2>nul`,
-    check("$j | Where-Object { $_.id -like 'relay@*' -and $_.enabled -and $_.scope -ne 'project' }"),
+    `${claude} plugin list --json > "%OUT%" 2>nul || (call :fail "claude plugin list did not run" & goto :end)`,
+    `powershell -NoProfile -NonInteractive -Command "${parse}; if ($null -eq $j) { exit 2 } elseif ($j | Where-Object { $_.id -like 'relay@*' -and $_.enabled -and $_.scope -ne 'project' }) { exit 0 } else { exit 1 }"`,
+    'if errorlevel 2 (call :fail "claude plugin list gave nothing" & goto :end)',
     'if errorlevel 1 (call :remove "relay is not installed and enabled" & goto :end)',
     `${claude} ${COMMAND_ARGS.map(arg => `"${arg}"`).join(' ')} > "%OUT%" 2>>"${winPath(errors)}"`,
-    check('$j -and $j.num_turns -eq 0 -and $j.total_cost_usd -eq 0 -and $j.local_command'),
-    'if errorlevel 1 call :remove "the run reached the model, cost money or gave no result"',
+    `powershell -NoProfile -NonInteractive -Command "${parse}; if ($j -and ($j.num_turns -gt 0 -or $j.total_cost_usd -gt 0)) { exit 2 } elseif ($j -and $j.local_command) { exit 0 } else { exit 1 }"`,
+    'if errorlevel 2 (call :remove "the run reached the model or cost money" & goto :end)',
+    'if errorlevel 1 (call :fail "the run gave no result from relay" & goto :end)',
+    `del "${failing}" 2>nul`,
     ':end',
     'del "%OUT%" 2>nul',
     'exit /b 0',
+    ':fail',
+    `>>"${winPath(errors)}" echo %DATE% %TIME% %~1; ${KEEPS_RUNNING}`,
+    `>>"${failing}" echo %~1`,
+    'exit /b 0',
     ':remove',
-    `if not exist "${winPath(input.dir)}\\log" mkdir "${winPath(input.dir)}\\log"`,
     `>>"${winPath(errors)}" echo %DATE% %TIME% %~1; ${REMOVED_ITSELF}`,
+    `del "${failing}" 2>nul`,
     `schtasks /Delete /F /TN ${JOB_NAME} >nul 2>&1`,
     `del "${winPath(hidden)}" 2>nul`,
     'exit /b 0',

@@ -190,9 +190,11 @@ every few minutes). On Windows, relay's folder is under `USERPROFILE` when `HOME
 The job never lets its text reach the model as a prompt (a cost): it runs a small script of relay's
 (`plugboard-relay-collect.sh` on macOS and Linux, `.cmd` on Windows) that first checks with `claude plugin list`
 that relay is installed and enabled, and only then runs `claude -p` with `--max-budget-usd 0.05` and JSON output.
-When relay is not installed and enabled, or a run reached the model, cost money or gave no result from relay's command,
-the script writes why to `log/collect-errors.txt` and removes its own job; `/relay status` then says "Scheduled
-collect: off (it removed itself: …)", and `/relay schedule on` starts it again. Run `/relay schedule off` before you
+When relay is not installed and enabled, or a run shows a model call (`num_turns` or `total_cost_usd` above 0), the
+script writes why to `log/collect-errors.txt` and removes its own job; `/relay status` then says "Scheduled collect:
+off (it removed itself: …)", and `/relay schedule on` starts it again. A run that only failed (claude could not start,
+the computer was asleep, no result from relay) keeps the job and is logged; after three such runs in a row
+`/relay status` says "Scheduled collect: failing (…)" with the last reason, until a run works. Run `/relay schedule off` before you
 remove relay all the same. Files over 4 MB are
 downloaded with `curl` (on macOS, most Linux systems and Windows 10 and later); the bot's address goes to curl on its
 standard input, never in the process list. While a run works it renews the bot's lease every 10 seconds, and it
@@ -312,6 +314,7 @@ Only files under `~/.claude/plugboard/relay/`, one writer per file:
 | `asks/<plugin>.json`, `done/<plugin>.jsonl`, `items/…/by/<plugin>/` | written by the plugin, read by relay |
 | `asks-told.json` | the asks relay has told you about on the hub |
 | `plugboard-relay-collect.sh` (macOS, Linux), `.cmd` and `.vbs` (Windows) | the scheduled job's script, its cost guard |
+| `log/collect-failing.txt` | the reasons of the scheduled runs that failed in a row (removed when one works) |
 | `log/collect.jsonl`, `log/collect-errors.txt` | one line per scheduled run (bots, results, item keys and kinds, never text; last 50), and why the job stopped or removed itself |
 
 Tokens are never written there: they live in Claude Code's secure storage (`/config`). Besides these, relay writes

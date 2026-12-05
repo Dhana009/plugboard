@@ -41,7 +41,7 @@ import type { Lease } from './lease'
 import { feedbackData, isLive, route, sentKey } from './routing'
 import type { FeedbackValue } from './routing'
 import type { SessionInfo } from './routing'
-import { REMOVED_ITSELF, jobFor, jobPaths } from './schedule'
+import { FAILING_FILE, REMOVED_ITSELF, jobFor, jobPaths } from './schedule'
 import type { Platform } from './schedule'
 import { KINDS, allTokens, homeOf, readBot, readInboxSettings, readSettings, routeOf, tokenFor } from './settings'
 import type { InboxRoute, InboxSettings, Settings } from './settings'
@@ -937,7 +937,10 @@ async function inboxStatus($: EngineInterface, rt: Runtime, named: ReadonlyMap<s
     for (const path of jobPaths(platform, rt.home, rt.dir)) if (!(await $.fs.exists(path).catch(() => false))) isOn = false
     const errors = ((await io.read(`${rt.dir}/log/collect-errors.txt`)) ?? '').trim().split('\n').at(-1) ?? ''
     const removed = !isOn && errors.includes(REMOVED_ITSELF) ? ` (it removed itself: ${oneLine(errors, 160)})` : ''
-    lines.push(`  Scheduled collect: ${isOn ? `on, every ${rt.inbox.collectMinutes} min` : `off${removed} (/relay schedule on)`}`)
+    // Three runs in a row that failed with no sign of a model call: the job still runs, but the owner should know.
+    const failing = ((await io.read(`${rt.dir}/${FAILING_FILE}`)) ?? '').split('\n').map(line => line.trim()).filter(line => line !== '')
+    const state = !isOn ? `off${removed} (/relay schedule on)` : failing.length >= 3 ? `failing (${oneLine(failing.at(-1) ?? '', 160)})` : `on, every ${rt.inbox.collectMinutes} min`
+    lines.push(`  Scheduled collect: ${state}`)
   }
   return lines
 }

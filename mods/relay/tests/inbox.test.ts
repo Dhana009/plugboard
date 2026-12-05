@@ -361,6 +361,29 @@ test('with no default, the bot asks "Who is this for?"; the item waits in _unsor
   expect(seen.tg.calls.filter(call => call.method === 'answerCallbackQuery').map(call => call.body.text)).toEqual(['Sent to second-nature.'])
 })
 
+// Guards: an item still waiting for "Who is this for?" is shown as done, or never gets 👍 once a tap has sorted it.
+test('an item waiting in _unsorted keeps 🤝 and gets no 👍; after a tap sorts it and that plugin marks it done, it gets 👍', { plugins, options: ASKING }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await lead($, seen)
+  const sent = share(seen, { text: 'for whom?' })
+  await pass(seen, 2_000)
+  const [item] = itemsOf(seen)
+  // Every plugin on the bot marks it done while it waits: it is still no one's, so no 👍.
+  for (const plugin of ['research', 'second-nature', 'sender']) seen.files.set(`${DIR}/done/${plugin}.jsonl`, `${JSON.stringify({ key: item?.key })}\n`)
+  await pass(seen, 22_000)
+  expect(reactions(seen)).toEqual([[sent.message, '🤝']])
+  for (const plugin of ['research', 'second-nature', 'sender']) seen.files.delete(`${DIR}/done/${plugin}.jsonl`)
+  const question = sentTo(seen).at(-1)
+  tap(seen, { from: OWNER, messageId: question?.id ?? 0, data: question?.buttons[1]?.data ?? '' })
+  await pass(seen, 11_000)
+  expect(mailOf(seen, 'second-nature')).toEqual([item?.key])
+  expect(reactions(seen)).toEqual([[sent.message, '🤝']])
+  seen.files.set(`${DIR}/done/second-nature.jsonl`, `${JSON.stringify({ key: item?.key })}\n`)
+  await pass(seen, 11_000)
+  expect(reactions(seen)).toEqual([[sent.message, '🤝'], [sent.message, '👍']])
+})
+
 // Guards: an item that waited for a tap is forgotten after the owner gives the bot a default, or a sorted item moves.
 test('an unsorted item is sorted to the new default at the next collect after the owner adds one; sorted items stay', { plugins, options: { ...ON, inboxRoutes: '@default_bot=research*,second-nature' } }, async ($, on) => {
   const folder = `${DIR}/items/${BOT}/2026-12-04/150`
@@ -557,17 +580,25 @@ test('/relay schedule on writes the OS job and its cost guard and installs it; o
   const script = seen.files.get(guard) ?? ''
   // (a) relay installed and enabled, else the job removes itself before any claude -p; (b) the run, capped and as JSON;
   // (c) a run that reached the model, cost money or gave no local command result removes the job too.
-  expect(script).toContain(`"$CLAUDE" plugin list --json 2>/dev/null | awk '`)
+  expect(script).toContain('LIST=$("$CLAUDE" plugin list --json 2>/dev/null) || fail "claude plugin list did not run"')
   expect(script).toContain('/"id": *"/ { done(); isRelay = ($0 ~ /"id": *"relay@/)')
   expect(script).toContain("|| remove \"relay is not installed and enabled\"")
   expect(script.indexOf('plugin list')).toBeLessThan(script.indexOf("'-p'"))
   expect(script).toContain(`OUT=$("$CLAUDE" '-p' '--no-session-persistence' '--max-budget-usd' '0.05' '--output-format' 'json' '/relay collect' 2>>"$LOG")`)
-  expect(script).toContain('*\'"local_command"\'*) ;; *) remove')
-  expect(script).toContain('grep -q \'"num_turns": *0[,}]\' || remove')
-  expect(script).toContain('grep -q \'"total_cost_usd": *0[,}]\' || remove')
+  // Only a sign of a model call removes the job; a run with no result from relay is a failure that keeps it.
+  expect(script).toContain('grep -Eq \'"num_turns": *[1-9]\' && remove')
+  expect(script).toContain('grep -Eq \'"total_cost_usd": *[0-9.]*[1-9]\' && remove')
+  expect(script).toContain('*\'"local_command"\'*) ;; *) fail')
+  expect(script).toContain(`  echo "$1" >> "$FAILING"\n  exit 0`)
+  expect(script).toContain('rm -f "$FAILING"\nexit 0')
   expect(script).toContain(`  rm -f '${plist}'\n  launchctl bootout "gui/$(id -u)/plugboard-relay-collect" 2>/dev/null\n  exit 0`)
   expect(seen.processes.filter(one => one.argv[0] === 'launchctl').map(one => one.argv.join(' '))).toEqual(['launchctl bootout gui/501/plugboard-relay-collect', `launchctl bootstrap gui/501 ${plist}`])
   expect(await relay($, 'status')).toContain('Scheduled collect: on, every 7 min')
+  // Runs that failed with no sign of a model call keep the job; three in a row show as failing.
+  seen.files.set(`${DIR}/log/collect-failing.txt`, 'claude plugin list did not run\nclaude plugin list did not run\n')
+  expect(await relay($, 'status')).toContain('Scheduled collect: on, every 7 min')
+  seen.files.set(`${DIR}/log/collect-failing.txt`, 'claude plugin list did not run\nclaude plugin list did not run\nthe run gave no result from relay\n')
+  expect(await relay($, 'status')).toContain('Scheduled collect: failing (the run gave no result from relay)')
   // The guard took its job out: status says so, with why.
   seen.files.delete(plist)
   seen.files.set(`${DIR}/log/collect-errors.txt`, '2026-12-04T12:00:00Z relay is not installed and enabled; the job removed itself (run /relay schedule on to start it again)\n')
@@ -586,11 +617,12 @@ test('/relay schedule on writes the OS job and its cost guard and installs it; o
   const windows = jobFor({ platform: 'windows', claude: 'C:/Users/me/claude.cmd', home: HOME, dir: 'C:/Users/me/.claude/plugboard/relay', minutes: 5, path: '' })
   const cmd = windows.files[1]?.text ?? ''
   expect(cmd).toContain('set RELAY_COLLECT=1\r\n')
-  expect(cmd).toContain('"C:\\Users\\me\\claude.cmd" plugin list --json > "%OUT%" 2>nul\r\npowershell -NoProfile -NonInteractive -Command')
+  expect(cmd).toContain('"C:\\Users\\me\\claude.cmd" plugin list --json > "%OUT%" 2>nul || (call :fail "claude plugin list did not run" & goto :end)\r\npowershell -NoProfile -NonInteractive -Command')
   expect(cmd).toContain("$_.id -like 'relay@*' -and $_.enabled -and $_.scope -ne 'project'")
   expect(cmd).toContain('if errorlevel 1 (call :remove "relay is not installed and enabled" & goto :end)')
   expect(cmd).toContain('"C:\\Users\\me\\claude.cmd" "-p" "--no-session-persistence" "--max-budget-usd" "0.05" "--output-format" "json" "/relay collect"')
-  expect(cmd).toContain('$j -and $j.num_turns -eq 0 -and $j.total_cost_usd -eq 0 -and $j.local_command')
+  expect(cmd).toContain('if ($j -and ($j.num_turns -gt 0 -or $j.total_cost_usd -gt 0)) { exit 2 } elseif ($j -and $j.local_command) { exit 0 } else { exit 1 }')
+  expect(cmd).toContain('if errorlevel 2 (call :remove "the run reached the model or cost money" & goto :end)\r\nif errorlevel 1 (call :fail "the run gave no result from relay" & goto :end)')
   expect(cmd).toContain('schtasks /Delete /F /TN plugboard-relay-collect >nul 2>&1')
   // Started hidden: Task Scheduler runs wscript (no console window) on a .vbs that runs the .cmd with window style 0.
   expect(windows.files[0]?.path).toBe('C:/Users/me/.claude/plugboard/relay/plugboard-relay-collect.vbs')
