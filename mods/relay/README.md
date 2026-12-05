@@ -30,7 +30,7 @@ Then `/reload-plugins`.
 
 1. In Telegram, open **@BotFather**, send `/newbot`, pick a name and a username ending in `bot`. BotFather answers
    with a token like `7212345678:AAH3k...`. It is a secret: anyone who has it can send as your bot.
-2. In Claude Code, open `/config`, find **relay**, and set **Telegram bot token** to that token. It is stored in
+2. In Claude Code, open the settings of **relay** (secret settings such as tokens are under `/plugin`, not `/config`) and set **Telegram bot token** to that token. It is stored in
    your secure storage, never in a project's files.
 3. In Telegram, open your new bot and send it any message, such as `hi`.
 4. Back in Claude Code, run `/relay setup`. It lists the user ids that wrote to the bot, id and name only:
@@ -267,6 +267,7 @@ relay never deletes an item, and never writes in a plugin's `by/<plugin>/` folde
 
 | Command | What it does |
 |---|---|
+| `/relay inbox [plugin]` | Sets the inbox up in a few questions: which bot (if you have several), which plugin, "is this you?" for your Telegram id. It saves the id and the route, turns the schedule on, and ends with `ready: @bot -> plugin`. Run it again any time: it skips what is known. `/relay inbox new` says how to add another bot (the token goes in the hidden box under `/plugin`, never in chat). |
 | `/relay setup` | Checks the bot and lists the ids that wrote to it (id and name only). |
 | `/relay status` | Each bot (connected or rejected), the owner id, which session reads replies, and the last five messages sent, held and not delivered, with reasons. With an inbox: who reads each inbox bot, items saved today, the last collect run, unsorted items, plugins' asks, each mailbox and how much of it is done, the store's size, and whether the job is on. |
 | `/relay test` | Sends a test message to the owner. |
