@@ -2,6 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine, Plugin } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { PathMap } from './paths'
+
 /**
  * Load: ~165 mods call `hubMode` / `hello` / `registerTab` / `recent` / `latest` / `publish` at session.start and on
  * their timers, so the hub sees hundreds of `mods.*` calls at once. They must all be answered quickly, from memory,
@@ -47,7 +49,7 @@ function world(on: On): { clock: ReturnType<typeof mock.clock>; counts: Counts }
   const clock = mock.clock(on, { now: NOON })
   mock.env(on, { HOME: '/home/me' })
   const counts: Counts = { stateSets: 0, fsReads: 0, fsLists: 0, processRuns: 0 }
-  const files = new Map<string, string>()
+  const files = new PathMap<string>()
   on('state.set', ($, e, next) => {
     counts.stateSets += 1
     return next(e)

@@ -8,6 +8,7 @@ import { DEFAULT_PREFS, deriveMode } from '../hooks/router'
 import { CHOSEN_COLOR } from '../hooks/palette'
 import { nextChoice, settingsOfPluggedIn, shownValue, toFeatureSettings } from '../hooks/settings'
 import type { ModsChannel, ModsControl, ModsInstalled, ModsNotice } from '../types'
+import { PathMap } from './paths'
 
 const NOON = new Date(2026, 9, 7, 12, 0, 0).getTime()
 const HERE = deriveMode(DEFAULT_PREFS, 'here', NOON, 12 * 60)
@@ -110,7 +111,7 @@ const bare: Plugin = {
 function world(on: On) {
   const clock = mock.clock(on, { now: NOON })
   mock.env(on, { HOME: '/home/me' })
-  const files = new Map<string, string>()
+  const files = new PathMap<string>()
   const statuses: (string | undefined)[] = []
   on('fs.read', ($, e) => (files.has(e.path) ? { value: files.get(e.path) ?? '' } : { deny: `ENOENT: ${e.path}` }))
   on('fs.write', ($, e) => {

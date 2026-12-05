@@ -7,6 +7,39 @@ import { mock } from 'claude-code/testing'
 import type { Engine, MockClock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+/**
+ * The test engine hands an `fs.*` hook the path it resolved: on Windows `/home/me/x` arrives as `D:\\home\\me\\x` (or under the
+ * working folder, if read as relative). The
+ * fake keys its files by the path with `/` only and no drive letter, so a test finds `/home/me/x` on every system
+ * (Windows CI found the hub's fakes missing every file written there; relay's fake had the same pattern).
+ */
+export const norm = (path: string): string => {
+  const slashed = path.replace(/\\/g, '/').replace(/^[A-Za-z]:(?=\/)/, '')
+  // Seen as relative (no drive), the path may come with the working folder in front: cut back to the test's home.
+  const at = slashed.indexOf('/home/me/')
+  return at > 0 ? slashed.slice(at) : slashed
+}
+
+/** A Map keyed by `norm`ed paths, whichever spelling a hook or a test uses. */
+export class PathMap<V> extends Map<string, V> {
+  constructor(entries: Iterable<readonly [string, V]> = []) {
+    super()
+    for (const [path, value] of entries) this.set(path, value)
+  }
+  override get(path: string): V | undefined {
+    return super.get(norm(path))
+  }
+  override has(path: string): boolean {
+    return super.has(norm(path))
+  }
+  override set(path: string, value: V): this {
+    return super.set(norm(path), value)
+  }
+  override delete(path: string): boolean {
+    return super.delete(norm(path))
+  }
+}
+
 export const HOME = '/home/me'
 export const DIR = `${HOME}/.claude/plugboard/relay`
 export const ROOT = '/work/shop'
@@ -229,7 +262,7 @@ export const otherSession = (input: { id?: string; project?: string; lastSeen: n
 export function world(on: On, options: { now?: number; files?: Record<string, string>; base?: string; env?: Record<string, string>; platform?: string } = {}): World {
   const seen: World = {
     clock: mock.clock(on, { now: options.now ?? Date.UTC(2026, 11, 4, 12, 0, 0) }),
-    files: new Map(Object.entries(options.files ?? {})),
+    files: new PathMap(Object.entries(options.files ?? {})),
     tg: {
       base: options.base ?? API,
       bots: new Map([
@@ -258,7 +291,7 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
     unreadable: new Set(),
     unwritable: new Set(),
   }
-  const versions = new Map<string, number>()
+  const versions = new PathMap<number>()
   let version = 0
   const stamp = (path: string): number => {
     version += 1
@@ -269,35 +302,35 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
   mock.env(on, { HOME, PATH: '/usr/bin:/bin', ...options.env })
   mock.store(on)
   on('fs.read', (_$, e) => {
-    if (seen.unreadable.has(e.path)) return { deny: `EIO: ${e.path}` }
-    const text = seen.files.get(e.path)
-    return text === undefined ? { deny: `ENOENT: ${e.path}` } : { value: text }
+    if (seen.unreadable.has(norm(e.path))) return { deny: `EIO: ${norm(e.path)}` }
+    const text = seen.files.get(norm(e.path))
+    return text === undefined ? { deny: `ENOENT: ${norm(e.path)}` } : { value: text }
   })
   on('fs.write', (_$, e) => {
-    if (seen.unwritable.has(e.path)) return { deny: `EACCES: ${e.path}` }
-    const standing = seen.files.has(e.path) ? (versions.get(e.path) ?? stamp(e.path)) : 0
+    if (seen.unwritable.has(norm(e.path))) return { deny: `EACCES: ${norm(e.path)}` }
+    const standing = seen.files.has(norm(e.path)) ? (versions.get(norm(e.path)) ?? stamp(norm(e.path))) : 0
     if (e.ifVersion !== undefined && e.ifVersion !== standing) return { value: { isSet: false, version: standing } }
-    seen.files.set(e.path, e.text)
-    const now = stamp(e.path)
+    seen.files.set(norm(e.path), e.text)
+    const now = stamp(norm(e.path))
     return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: now } }
   })
   on('fs.list', (_$, e) => {
-    const names = [...seen.files.keys()].filter(path => parentOf(path) === e.path)
-    const dirs = [...new Set([...seen.files.keys()].filter(path => path.startsWith(`${e.path}/`) && parentOf(path) !== e.path).map(path => path.slice(e.path.length + 1).split('/')[0] ?? ''))]
-    if (names.length === 0 && dirs.length === 0) return { deny: `ENOENT: ${e.path}` }
+    const names = [...seen.files.keys()].filter(path => parentOf(path) === norm(e.path))
+    const dirs = [...new Set([...seen.files.keys()].filter(path => path.startsWith(`${norm(e.path)}/`) && parentOf(path) !== norm(e.path)).map(path => path.slice(norm(e.path).length + 1).split('/')[0] ?? ''))]
+    if (names.length === 0 && dirs.length === 0) return { deny: `ENOENT: ${norm(e.path)}` }
     return {
       value: [
-        ...names.map(path => ({ name: path.slice(e.path.length + 1), kind: 'file' as const, size: (seen.files.get(path) ?? '').length, mtimeMs: 0, isLink: false })),
+        ...names.map(path => ({ name: path.slice(norm(e.path).length + 1), kind: 'file' as const, size: (seen.files.get(path) ?? '').length, mtimeMs: 0, isLink: false })),
         ...dirs.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })),
       ],
     }
   })
-  on('fs.exists', (_$, e) => (seen.unreadable.has(e.path) ? { deny: `EIO: ${e.path}` } : { value: seen.files.has(e.path) || isDir(e.path) }))
+  on('fs.exists', (_$, e) => (seen.unreadable.has(norm(e.path)) ? { deny: `EIO: ${norm(e.path)}` } : { value: seen.files.has(norm(e.path)) || isDir(norm(e.path)) }))
   on('fs.stat', (_$, e) => {
-    if (seen.unreadable.has(e.path)) return { deny: `EIO: ${e.path}` }
-    const text = seen.files.get(e.path)
-    if (text !== undefined) return { value: { kind: 'file' as const, size: new TextEncoder().encode(text).length, mtimeMs: 0, isLink: false, version: versions.get(e.path) ?? stamp(e.path) } }
-    if (isDir(e.path)) return { value: { kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false, version: 1 } }
+    if (seen.unreadable.has(norm(e.path))) return { deny: `EIO: ${norm(e.path)}` }
+    const text = seen.files.get(norm(e.path))
+    if (text !== undefined) return { value: { kind: 'file' as const, size: new TextEncoder().encode(text).length, mtimeMs: 0, isLink: false, version: versions.get(norm(e.path)) ?? stamp(norm(e.path)) } }
+    if (isDir(norm(e.path))) return { value: { kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false, version: 1 } }
     return { deny: `stat failed: ENOENT` }
   })
   on('fs.rename', (_$, e) => {
@@ -309,8 +342,8 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
     return { value: undefined }
   })
   on('fs.remove', (_$, e) => {
-    if (!seen.files.delete(e.path)) return { deny: `remove failed: ENOENT` }
-    versions.delete(e.path)
+    if (!seen.files.delete(norm(e.path))) return { deny: `remove failed: ENOENT` }
+    versions.delete(norm(e.path))
     return { value: undefined }
   })
   on('session.info', () => ({ value: { transcriptPath: '', platform: (options.platform ?? 'macos') as 'macos' } }) as never)

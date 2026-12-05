@@ -10,7 +10,7 @@ import { extensionOf, fileNameOf, fromBase64, joinBase64, leadingTags, routeTags
 import { leaseAction, parseLease } from '../hooks/lease'
 import { homeOf, readBot, readInboxSettings, tokenFor } from '../hooks/settings'
 import { jobFor } from '../hooks/schedule'
-import { ALL, DIR, HOME, INBOX_TOKEN, ME, ON, OTHER, OWNER, ROOT, STRANGER, TOKEN, lead, otherSession, pass, relay, say, sentTo, share, start, tap, world } from './fake'
+import { ALL, DIR, HOME, INBOX_TOKEN, ME, ON, OTHER, OWNER, ROOT, STRANGER, TOKEN, lead, norm, otherSession, pass, relay, say, sentTo, share, start, tap, world } from './fake'
 import type { World } from './fake'
 import { fakeHub, hubNotify, plugins } from './hub'
 
@@ -636,6 +636,8 @@ test('the home folder is HOME, else USERPROFILE, else HOMEDRIVE and HOMEPATH: a 
   expect(homeOf({ HOME: '', USERPROFILE: 'C:\\Users\\dana' })).toBe('C:/Users/dana')
   expect(homeOf({ HOMEDRIVE: 'D:', HOMEPATH: '\\Users\\dana' })).toBe('D:/Users/dana')
   expect(homeOf({})).toBe('')
+  // The fakes find a file whichever way the engine resolved its path (Windows: a drive, or the working folder in front).
+  expect(['/home/me/.claude/x', 'D:\\home\\me\\.claude\\x', 'D:\\a\\plugboard\\home\\me\\.claude\\x', '/repo/mods/relay/C:/Users/dana/x'].map(norm)).toEqual(['/home/me/.claude/x', '/home/me/.claude/x', '/home/me/.claude/x', '/repo/mods/relay/C:/Users/dana/x'])
   // A project bot for a Windows folder: \\ or /, any case of the drive path, matches the session's folder.
   const pairs: string[] = []
   const windowsBot = readBot({ telegramToken: 'd', telegramProjectTokens: 'C:\\Work\\Shop=p1, D:/blog=p2, shop=p3' }, 'telegram', pairs)
@@ -648,9 +650,10 @@ test('the home folder is HOME, else USERPROFILE, else HOMEDRIVE and HOMEPATH: a 
   share(seen, { text: 'sent from a Windows machine' })
   expect(await relay($, 'collect')).toBe('relay collect:\n  @default_bot: collected, 1 saved')
   const item = [...seen.files.keys()].find(path => path.endsWith('/item.json'))
-  // The test runs on a Mac or Linux host, whose engine reads "C:/…" as a relative path: what counts is the folder relay asked for.
-  expect(item).toContain(`C:/Users/dana/.claude/plugboard/relay/items/${BOT}/`)
-  expect([...seen.files.keys()].filter(path => !path.includes('C:/Users/dana/.claude/plugboard/relay/'))).toEqual([])
+  // The engine resolves the path: on Windows to C:\\Users\\dana\\…, which the fake keys as /Users/dana/…; on macOS and
+  // Linux "C:/…" is relative, so the test folder comes first. What counts is the folder under the profile.
+  expect(item).toContain(`/Users/dana/.claude/plugboard/relay/items/${BOT}/`)
+  expect([...seen.files.keys()].filter(path => !path.includes('/Users/dana/.claude/plugboard/relay/'))).toEqual([])
 })
 
 // ── Fixes from the review ────────────────────────────────────────────────────────────────────────────

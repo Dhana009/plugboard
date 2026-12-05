@@ -3,6 +3,7 @@ import type { Engine, Plugin } from 'claude-code/testing'
 import type { On, RenderPropsOf } from 'claude-code'
 
 import { CHOSEN_COLOR } from '../hooks/palette'
+import { PathMap, norm } from './paths'
 
 /** Wednesday 7 October 2026, noon local time: outside the default quiet hours. */
 const NOON = new Date(2026, 9, 7, 12, 0, 0).getTime()
@@ -74,7 +75,7 @@ const probe: Plugin = {
 function world(on: On, system: { env?: Record<string, string>; cwd?: string } = {}) {
   const clock = mock.clock(on, { now: NOON })
   mock.env(on, system.env ?? { HOME: '/home/me' })
-  const files = new Map<string, string>()
+  const files = new PathMap<string>()
   const toasts: string[] = []
   const sounds: string[] = []
   const statuses: (string | undefined)[] = []
@@ -84,9 +85,10 @@ function world(on: On, system: { env?: Record<string, string>; cwd?: string } = 
     return { value: undefined }
   })
   on('fs.list', ($, e) => {
-    const names = [...files.keys()].filter(path => path.startsWith(`${e.path}/`) && !path.slice(e.path.length + 1).includes('/'))
+    const dir = norm(e.path)
+    const names = [...files.keys()].filter(path => path.startsWith(`${dir}/`) && !path.slice(dir.length + 1).includes('/'))
     if (names.length === 0) return { deny: `ENOENT: ${e.path}` }
-    return { value: names.map(path => ({ name: path.slice(e.path.length + 1), kind: 'file' as const, size: 1, mtimeMs: 0, isLink: false })) }
+    return { value: names.map(path => ({ name: path.slice(dir.length + 1), kind: 'file' as const, size: 1, mtimeMs: 0, isLink: false })) }
   })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sess-1234abcd' }))
@@ -408,11 +410,12 @@ test('on Windows the hub keeps its files under USERPROFILE and names the project
   await start($)
   await w.clock.settle()
   await w.clock.advance(61_000)
-  // The test host reads "C:/…" as a relative path and puts its own folder first: what counts is the folder the hub asked for.
-  const own = [...w.files.keys()].find(path => path.endsWith('C:/Users/dana/.claude/claude-mods/hub/sessions/sess-1234abcd.json'))
+  // The engine resolves the path: on Windows to C:\\Users\\dana\\…, which the fake keys as /Users/dana/…; on macOS and
+  // Linux "C:/…" is relative, so the test folder comes first. What counts is the folder under the profile.
+  const own = [...w.files.keys()].find(path => path.endsWith('/Users/dana/.claude/claude-mods/hub/sessions/sess-1234abcd.json'))
   expect(own).toBeDefined()
   expect(JSON.parse(w.files.get(own ?? '') ?? '{}')).toMatchObject({ id: 'sess-1234abcd', project: 'shop', cwd: 'C:\\work\\shop' })
-  expect([...w.files.keys()].filter(path => !path.includes('C:/Users/dana/.claude/claude-mods/hub/'))).toEqual([])
+  expect([...w.files.keys()].filter(path => !path.includes('/Users/dana/.claude/claude-mods/hub/'))).toEqual([])
 })
 
 test('a mod that names itself in its text is not named twice: "probe: …" in a notice or toast shows once', { plugins: [probe] }, async ($, on) => {
