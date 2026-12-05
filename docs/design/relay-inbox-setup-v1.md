@@ -1,6 +1,6 @@
 # relay inbox: one guided setup command
 
-Written 2026-12-06 01:26. Status: built on branch relay-inbox, under review; option 1 of the token step chosen by DJ (2026-12-06). Answers [the request](relay-inbox-setup-request.md) from the second-nature coordinator; its later reports on the token screen are in [relay-inbox-token-screen.md](../reports/relay-inbox-token-screen.md).
+Written 2026-12-06 01:26. Status: built. The token step was first the /plugin configure screen; DJ replaced it on 2026-12-06 with one plain file, `bots.env` (see the section "The token file"). Answers [the request](relay-inbox-setup-request.md) from the second-nature coordinator; its later reports on the token screen are in [relay-inbox-token-screen.md](../reports/relay-inbox-token-screen.md).
 
 ## Context and scope
 
@@ -42,9 +42,19 @@ The rule against secrets in chat is DJ's own instruction to his agents, stated h
 - **5, a local web page for the token:** Good: a friendly form. Bad: relay would need a local server holding a secret, and a port to protect; far more to build and to attack. Lost: cost and risk out of proportion.
 - **6, the command fails until the token is set:** Good: no state to remember. Bad: the same extra step as option 1, but shown as an error. Lost: option 1 does the same with kind words.
 
+## The token file
+
+DJ's design (2026-12-06, in [the request](relay-token-file-request.md)): the person puts the bot token in one plain file and relay reads it. Nothing else.
+
+- **Where:** `~/.claude/plugboard/relay/bots.env` (relay's own folder). **Format:** one line per bot, `@bot_name=token`; lines starting with # are ignored; a bare token line is accepted. The label is for the person; the bot's real name comes from Telegram.
+- **`/relay inbox new`** makes the file when missing (one comment line, no token; chmod 600 on Mac and Linux; on Windows it sits in the user's own folder) and prints its path and the one line to add. `/relay inbox <plugin>` re-reads the file every run, so a token added later is found at once; a running session picks it up at its next start.
+- **The tokens join the inbox bots**, next to `telegramInboxTokens`, which stays as a fallback. A bad line is named by its number and never quoted. No message, log or file relay writes holds a token (the tokens are in the mask list).
+- **Trade-off (named):** the file is plain text, protected only by the user's own file permissions; the plugin options live in Claude Code's secure storage. DJ chose the file because the secure box could not be found by a new person (hours lost on 2026-12-06, [the reports](../reports/relay-inbox-token-screen.md)). Anyone who can read the user's files can read the token; the owner id check still limits who relay listens to.
+- **Replaces** the earlier steps that sent the person to `/plugin configure relay@plugboard`; those words are gone from the command and the README, kept only as the fallback.
+
 ## Cross-cutting concerns
 
-- **Where the token is entered:** not in /config (Claude Code hides secret options there) but on the screen `/plugin configure relay@plugboard` ("Configure relay"; fields "Telegram bot token", "Telegram project bots", "Telegram inbox bots", Save), which the person opened on 2026-12-06 (the coordinator's report, saved word for word in [relay-inbox-token-screen.md](../reports/relay-inbox-token-screen.md)). "Telegram inbox bots" is for a bot that only receives; "Telegram bot token" is the bot that sends notices. The box hides what is typed.
+- **Where the token is entered:** in `bots.env` (section "The token file"). The earlier idea, the /plugin configure screen, is only a fallback now.
 - **Privacy:** personal data handled: the owner's Telegram id (saved once as relay's `telegramOwnerId` setting, only after the person says yes); sender ids and display names from one `getUpdates` look (held in memory for the question, cut to 40 characters, and shown only to the person in the dialog; relay's existing poll file already keeps up to five ids and names for `/relay setup`, and this command adds none). Nothing is sent beyond Telegram's API (which the bot already talks to), this machine and the session. The question text reaches the session's model, which is why only the one name and id being confirmed are shown. Nothing is kept longer than before; the saved id stays until the person changes it.
 
 - **Files and settings written:** `inboxRoutes`, `telegramOwnerId`, the hidden token field (through `$.config.set`); the scheduler job files `/relay schedule on` already writes (`jobPaths`). Never touched: the owner's other settings, other bots' routes, the collected items under `~/.claude/plugboard/relay/`, any project file.
