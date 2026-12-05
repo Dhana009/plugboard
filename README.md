@@ -41,6 +41,7 @@ Every claude-mods mod plugs in unchanged: the hub keeps its name `mods-hub` and 
 |---|---|
 | [onsamepage](https://github.com/Dhana009/onsamepage) | you and Claude on the same page, every reply: reply shapes, personas, depth and style of explaining, marks on replies |
 | [fresheyes](https://github.com/Dhana009/fresheyes) | reviews that end: fresh reviewers find once, a fresh fixer fixes, then only "is it fixed?" and "did the fix break anything?", three rounds, then you |
+| [search-once](https://github.com/Dhana009/search-once) | research done the same careful way every time, every source saved and every claim led back to its sentence: a tab with its install, today's runs and tokens, and the newest front doors; a notice when its install ends |
 
 ## Folders
 
