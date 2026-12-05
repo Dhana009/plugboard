@@ -31,10 +31,16 @@ Non-goals: changing how the inbox collects; apps other than Telegram; choosing t
 
 ## Alternatives considered
 
-The token is where the request cannot be met as written (typed once, hidden). The engine has no hidden text input for a mod: `$.ui.ask` (`index.d.ts`, "Asks the user `question` in the engine's own AskUserQuestion dialog") returns what is typed under "Other", and that dialog is a tool call the model sees. Only a `userConfig` field marked `"sensitive": true` (`mods/relay/.claude-plugin/plugin.json`, `telegramToken`) is hidden and kept in secure storage. The rule against secrets in chat is second-nature's "Keys and secrets" core rule (DJ's: a secret is typed by the person, never pasted into chat), and the relay README, Setup step 2.
-- **1 (chosen):** the hidden-box step above. Hidden, secure storage. Costs one extra step, only for a brand-new bot.
-- **2:** reuse stored tokens only; a new bot cannot be added. Too limited.
-- **3:** type the token in the dialog. One step, but the token is on screen and in the transcript. Refused by that rule.
+The token is where the request cannot be met as written (typed once, hidden). The engine has no hidden text input for a mod: `$.ui.ask` (`mods/relay/.claude-plugin/types/claude-code/index.d.ts`, "Asks the user `question` in the engine's own AskUserQuestion dialog") returns what is typed under "Other", and that dialog is a tool call the model sees. Only a `userConfig` field marked `"sensitive": true` (`mods/relay/.claude-plugin/plugin.json`, `telegramToken`) is hidden and kept in secure storage.
+
+The rule against secrets in chat is DJ's, in second-nature's core rules, which load into every session (`python3 ~/personal/second-nature/plugin/memory/door.py core`): "Never ask DJ to paste a secret into chat; when one must be typed, he types it himself". In this project the same line is relay's README, Setup step 2: the token goes in the `/config` box and "is stored in your secure storage, never in a project's files".
+
+- **1 (chosen):** the command says in words where the hidden box is and carries on when run again. Good: hidden, secure storage, uses what exists. Bad: one extra step, only for a brand-new bot.
+- **2, reuse stored tokens only:** Good: the whole setup is one command with no token step; least code. Bad: a person with no bot yet (the usual first-time case) cannot finish, so it fails the request's own example. Lost because it only works after the hard part is done by hand.
+- **3, type it in the dialog:** Good: one step. Bad: the token is on screen and in the transcript the model sees. Lost: breaks the rule above.
+- **4, a separate terminal prompt:** Good: truly hidden typing. Bad: a session cannot start one, and the person would have to leave Claude Code and run a program by hand. Lost: more steps than option 1.
+- **5, a local web page for the token:** Good: a friendly form. Bad: relay would need a local server holding a secret, and a port to protect; far more to build and to attack. Lost: cost and risk out of proportion.
+- **6, the command fails until the token is set:** Good: no state to remember. Bad: the same extra step as option 1, but shown as an error. Lost: option 1 does the same with kind words.
 
 ## Cross-cutting concerns
 
