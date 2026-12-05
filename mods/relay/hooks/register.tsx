@@ -1140,7 +1140,7 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.isCollectRun) return
   try {
     for (const adapter of ADAPTERS) await $.mods.registerChannel({ id: adapter.id, title: adapter.title, audience: 'me', delivery: 'push', status: 'connecting' })
-    await $.mods.hello({ version: '0.3.0', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
+    await $.mods.hello({ version: '0.4.0', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
   } catch (error) {
     $.ui.log(`${NAME}: the hub did not answer: ${messageOf(error)}`, { to: 'debug' })
   }
