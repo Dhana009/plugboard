@@ -62,13 +62,14 @@ test('/relay inbox: nobody wrote to the bot yet, or the person says No: nothing 
 })
 
 // Guards: a person with no bot is left with an error instead of the next step in words; a token is asked for in the open.
-test('/relay inbox with no token says how to create the bot and where the hidden box is, and asks nothing in chat', { plugins, options: { enabled: true } }, async ($, on) => {
+test('/relay inbox with no token says how to create the bot and the terminal line for the hidden token, and asks nothing in chat', { plugins, options: { enabled: true } }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await start($)
   const out = await relay($, 'inbox second-nature')
   expect(out).toContain('@BotFather')
-  expect(out).toContain('hidden box')
+  expect(out).toContain('claude plugin configure relay@plugboard --values-stdin')
+  expect(out).toContain('read -rs T')
   expect(out).toContain('/relay inbox again')
   expect(seen.asked).toEqual([])
   expect(seen.configs).toEqual([])

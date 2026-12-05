@@ -1140,7 +1140,7 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.isCollectRun) return
   try {
     for (const adapter of ADAPTERS) await $.mods.registerChannel({ id: adapter.id, title: adapter.title, audience: 'me', delivery: 'push', status: 'connecting' })
-    await $.mods.hello({ version: '0.4.0', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
+    await $.mods.hello({ version: '0.4.1', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
   } catch (error) {
     $.ui.log(`${NAME}: the hub did not answer: ${messageOf(error)}`, { to: 'debug' })
   }
@@ -1318,7 +1318,9 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
   const ask = (question: string, options: string[]): Promise<string | undefined> => $.ui.ask(question, options).then(answer => answer, error => void $.ui.log(`${NAME}: the question could not be asked (${messageOf(error)})`, { to: 'debug' }))
   const NEW_BOT = [
     'Create a bot in Telegram: open @BotFather, send /newbot, and copy the token it gives you.',
-    'Paste the token in the hidden box: /plugin, relay, "Telegram inbox bots" (Claude Code keeps secret settings there, not in /config). It is never shown here.',
+    'Open a terminal (not this chat) and run the line below. It asks for the token with nothing shown on screen: paste it and press Enter.',
+    '  Mac or Linux:  read -rs T; printf \'{"telegramInboxTokens":"%s"}\' "$T" | claude plugin configure relay@plugboard --values-stdin',
+    '  Windows (PowerShell 7):  $t = Read-Host "token" -MaskInput; \'{"telegramInboxTokens":"\' + $t + \'"}\' | claude plugin configure relay@plugboard --values-stdin',
     'Then run /relay inbox again.',
   ].join('\n')
   if (args.trim() === 'new') return NEW_BOT
