@@ -1,12 +1,12 @@
 # relay inbox: one guided setup command
 
-Written 2026-12-06 01:26. Status: built on branch relay-inbox, under review; option 1 of the token step chosen by DJ (2026-12-06). Answers [the request](relay-inbox-setup-request.md) from the second-nature coordinator.
+Written 2026-12-06 01:26. Status: built on branch relay-inbox, under review; option 1 of the token step chosen by DJ (2026-12-06). Answers [the request](relay-inbox-setup-request.md) from the second-nature coordinator; its later reports on the token screen are in [relay-inbox-token-screen.md](../reports/relay-inbox-token-screen.md).
 
 ## Context and scope
 
 **Terms.** *relay* is the plugboard mod in `mods/relay/` that sends Claude Code moments to a phone and, as an *inbox*, collects what the owner sends their Telegram bots. A *plugin* (such as second-nature) asks relay to collect for it by writing `asks/<plugin>.json` (an "ask", `mods/relay/hooks/collector.ts`, `readAsks`). The *engine* is Claude Code's own mod interface (`mods/relay/.claude-plugin/types/claude-code/index.d.ts`). `/config` is its settings menu.
 
-**The problem.** Inbox setup today is 3 fields in /config (`telegramOwnerId`, `inboxRoutes`, a token), the token found in another menu, then `/relay schedule on`. DJ, quoted in the request: "This is not the right way of configuring things. Nobody will do all these things."
+**The problem.** Inbox setup today is 2 fields in /config (`telegramOwnerId`, `inboxRoutes`), the token on another screen (the request, step 4: it is not in /config), then `/relay schedule on`. DJ, quoted in the request: "This is not the right way of configuring things. Nobody will do all these things."
 
 **The ask.** One command, `/relay inbox`, that asks plain questions, does the rest, and ends with `ready: @bot -> plugin`. A plugin's setup then only says "run /relay inbox".
 
@@ -44,7 +44,7 @@ The rule against secrets in chat is DJ's, in second-nature's core rules, which l
 
 ## Cross-cutting concerns
 
-- **Where the token is entered:** not in /config (Claude Code hides secret options there) but on the screen `/plugin configure relay@plugboard` ("Configure relay"; fields "Telegram bot token", "Telegram project bots", "Telegram inbox bots", Save), which the person opened on 2026-12-06 (second-nature coordinator's report). "Telegram inbox bots" is for a bot that only receives; "Telegram bot token" is the bot that sends notices. The box hides what is typed.
+- **Where the token is entered:** not in /config (Claude Code hides secret options there) but on the screen `/plugin configure relay@plugboard` ("Configure relay"; fields "Telegram bot token", "Telegram project bots", "Telegram inbox bots", Save), which the person opened on 2026-12-06 (the coordinator's report, saved word for word in [relay-inbox-token-screen.md](../reports/relay-inbox-token-screen.md)). "Telegram inbox bots" is for a bot that only receives; "Telegram bot token" is the bot that sends notices. The box hides what is typed.
 - **Privacy:** personal data handled: the owner's Telegram id (saved once as relay's `telegramOwnerId` setting, only after the person says yes); sender ids and display names from one `getUpdates` look (held in memory for the question, cut to 40 characters, and shown only to the person in the dialog; relay's existing poll file already keeps up to five ids and names for `/relay setup`, and this command adds none). Nothing is sent beyond Telegram's API (which the bot already talks to), this machine and the session. The question text reaches the session's model, which is why only the one name and id being confirmed are shown. Nothing is kept longer than before; the saved id stays until the person changes it.
 
 - **Files and settings written:** `inboxRoutes`, `telegramOwnerId`, the hidden token field (through `$.config.set`); the scheduler job files `/relay schedule on` already writes (`jobPaths`). Never touched: the owner's other settings, other bots' routes, the collected items under `~/.claude/plugboard/relay/`, any project file.
