@@ -67,6 +67,7 @@ import {
 import { HUB_TAB_EMPTY_KEY, hubTabBelow, isBlankTree } from './shared/render-safe'
 import { CHOSEN_COLOR, NAME_COLOR } from './palette'
 import { MAX_CHOICE_BUTTONS, type FeatureSetting, nextChoice, settingsOfPluggedIn, shownValue, toFeatureSettings } from './settings'
+import { baseNameOf, homeOf } from './shared/paths'
 import { costOf } from './shared/prices'
 import { redactText } from './shared/secrets'
 import { isTestCommand, summarizeRun } from './shared/test-runners'
@@ -2025,9 +2026,16 @@ async function startSession($: EngineInterface, rt: Runtime): Promise<void> {
   rt.sessionId = await $.session.id()
   rt.cwd = await $.session.cwd()
   const root = (await $.session.repo())?.root ?? rt.cwd
-  rt.project = root.slice(root.lastIndexOf('/') + 1) || root
-  const home = await $.env.get('HOME')
-  rt.dir = home === undefined || home === '' ? '' : `${home}/${HUB_DIR}`
+  // `/` or `\\` (C:\\work\\shop on Windows), and HOME else USERPROFILE else HOMEDRIVE+HOMEPATH (Windows sets USERPROFILE,
+  // usually not HOME): with no home the shared state is off. Literal names: the engine lists the variables a mod reads.
+  rt.project = baseNameOf(root) || root
+  const home = homeOf({
+    HOME: await $.env.get('HOME').catch(() => undefined),
+    USERPROFILE: await $.env.get('USERPROFILE').catch(() => undefined),
+    HOMEDRIVE: await $.env.get('HOMEDRIVE').catch(() => undefined),
+    HOMEPATH: await $.env.get('HOMEPATH').catch(() => undefined),
+  })
+  rt.dir = home === '' ? '' : `${home}/${HUB_DIR}`
   // Small reads only (its own prefs and activity files); the mode, the bus and the listing wait for afterStart, so
   // ~200 mods' session.start chain never waits on the hub (scripts/check-startup.mjs).
   await loadShared($, rt)

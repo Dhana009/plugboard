@@ -306,9 +306,9 @@ export function tokenize(command: string): ShellToken[] {
   return tokens
 }
 
-/** The base name of a word, lowercased: `/usr/bin/RM` → `rm`. */
+/** The base name of a word, lowercased, split on `/` or `\\` with Windows' `.exe` dropped: `/usr/bin/RM` → `rm`, `C:\\Git\\bin\\git.exe` → `git`. */
 export function baseName(word: string): string {
-  return word.slice(word.lastIndexOf('/') + 1).toLowerCase()
+  return word.slice(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1).toLowerCase().replace(/\.exe$/, '')
 }
 
 /** Peels wrappers (sudo, env, timeout, nice, xargs, ...), prefix words and `VAR=x` assignments off an argv. */

@@ -5,10 +5,32 @@ import { columnAt, lineAt, lineFinder, lineText } from '../line-index'
 import { costOf, familyOf, formatUsd, priceOf, pricesWith } from '../prices'
 import { HUB_TAB_EMPTY_KEY, hubTabBelow, isBlankTree, paneFailure } from '../render-safe'
 import { findSecrets, hasSecret, redactSummary, redactText } from '../secrets'
-import { commandNames, embeddedShellScripts, simpleCommands, tokenize, unwrap } from '../shell'
+import { baseNameOf, homeOf, isFullPath, isInside, slashed } from '../paths'
+import { baseName, commandNames, embeddedShellScripts, simpleCommands, tokenize, unwrap } from '../shell'
 import { describeRun, isTestCommand, runnerOfCommand, summarizeRun } from '../test-runners'
 
+describe('paths', () => {
+  test('the home folder is HOME, else USERPROFILE, else HOMEDRIVE and HOMEPATH, with / only', () => {
+    expect(homeOf({ HOME: '/home/dana/', USERPROFILE: 'C:\\Users\\x' })).toBe('/home/dana')
+    expect(homeOf({ HOME: '', USERPROFILE: 'C:\\Users\\dana' })).toBe('C:/Users/dana')
+    expect(homeOf({ HOMEDRIVE: 'D:', HOMEPATH: '\\Users\\dana' })).toBe('D:/Users/dana')
+    expect(homeOf({})).toBe('')
+  })
+  test('base names, full paths and folders, / and \\ alike', () => {
+    expect(['/work/shop', 'C:\\work\\shop\\', 'shop', '/', 'C:\\', '\\\\host\\share\\api'].map(baseNameOf)).toEqual(['shop', 'shop', 'shop', '', '', 'api'])
+    expect(['/x', '~/x', 'C:\\x', 'c:/x', '\\\\host\\x', 'x', 'C:x'].map(isFullPath)).toEqual([true, true, true, true, true, false, false])
+    expect(slashed('C:\\a\\b\\')).toBe('C:/a/b')
+    expect(isInside('c:\\Work\\shop\\src', 'C:/work/shop')).toBe(true)
+    expect(isInside('C:\\work\\shopping', 'C:/work/shop')).toBe(false)
+    expect(isInside('/Work/shop', '/work/shop')).toBe(false)
+  })
+})
+
 describe('shell', () => {
+  test('a command named by a Windows path is its base name, without .exe', () => {
+    expect(baseName('C:\\Program Files\\Git\\bin\\git.exe')).toBe('git')
+    expect(simpleCommands('"C:\\tools\\rm.exe" -rf x && /usr/bin/RM y').map(one => one.name)).toEqual(['rm', 'rm'])
+  })
   test('splits lists and pipelines, keeps quotes whole', () => {
     const cmds = simpleCommands(`git add . && echo "a && b" | tee 'out file'; ls`)
     expect(cmds.map(c => c.argv)).toEqual([['git', 'add', '.'], ['echo', 'a && b'], ['tee', 'out file'], ['ls']])

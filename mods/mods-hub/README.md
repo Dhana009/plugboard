@@ -56,7 +56,7 @@ Mods      5 mods · 5 on the bus
 | `sensors` | boolean | `true` | Publish the built-in events listed above. |
 | `captureToasts` | boolean | `true` | Keep every mod's toasts in Recent (and hold them there while Silent). |
 
-Mode and routing are changed from the Home tab or `/hub` and shared by every session (`~/.claude/claude-mods/hub/prefs.json`).
+Mode and routing are changed from the Home tab or `/hub` and shared by every session (`~/.claude/claude-mods/hub/prefs.json`). `~` is `HOME`, else `USERPROFILE` (Windows), else `HOMEDRIVE` and `HOMEPATH`.
 
 ## How it works
 - Under load (about 200 mods in one session, each calling `hubMode`, `hello`, `registerTab`, `recent` and `latest` at start and on timers), every `$.mods.*` call answers from memory: the mode is derived from the prefs held in memory, at most once a second. Hellos, tabs, channels, the feed, the inbox and the latest events are written to `$.state` by one coalesced flush, with plain writes. Before, every call did an optimistic read-modify-write that retried whenever another call had written first. 500 concurrent calls took 22 s and hooks were skipped; now they take about 0.3 s. No call reads a file. The 30 s tick and the 5 s control poll never overlap themselves, and they re-read a shared file only when its mtime moved. `claude plugin list` runs at most once per 10 minutes, one at a time. A hook that still fails answers from memory in its `.catch`. Its session.start only registers `/hub` and reads its own two small files; the rest waits for a timer.

@@ -70,10 +70,10 @@ const probe: Plugin = {
   },
 }
 
-/** Stands for the engine beneath the plugins: files, the home folder, the session, the screen. */
-function world(on: On) {
+/** Stands for the engine beneath the plugins: files, the home folder, the session, the screen. `env` and `cwd` stand for another system (Windows). */
+function world(on: On, system: { env?: Record<string, string>; cwd?: string } = {}) {
   const clock = mock.clock(on, { now: NOON })
-  mock.env(on, { HOME: '/home/me' })
+  mock.env(on, system.env ?? { HOME: '/home/me' })
   const files = new Map<string, string>()
   const toasts: string[] = []
   const sounds: string[] = []
@@ -90,7 +90,7 @@ function world(on: On) {
   })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'sess-1234abcd' }))
-  on('session.cwd', () => ({ value: '/work/shop' }))
+  on('session.cwd', () => ({ value: system.cwd ?? '/work/shop' }))
   on('session.repo', () => ({ value: null }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('process.run', () => ({
@@ -400,6 +400,19 @@ test('shared files, one writer each: two sessions beating at once both stay in s
   w.files.set(PREFS_FILE, JSON.stringify({ ...JSON.parse(w.files.get(PREFS_FILE) ?? '{}'), isNightOn: false }))
   await hub($, 'route warning always')
   expect(JSON.parse(w.files.get(PREFS_FILE) ?? '{}')).toMatchObject({ isNightOn: false, routes: { warning: 'always' } })
+})
+
+// Guards: on Windows (no HOME, paths with \\) the hub's shared state is off, or every project is named by its whole path.
+test('on Windows the hub keeps its files under USERPROFILE and names the project from a C:\\ path', { plugins: [probe] }, async ($, on) => {
+  const w = world(on, { env: { HOME: '', USERPROFILE: 'C:\\Users\\dana' }, cwd: 'C:\\work\\shop' })
+  await start($)
+  await w.clock.settle()
+  await w.clock.advance(61_000)
+  // The test host reads "C:/…" as a relative path and puts its own folder first: what counts is the folder the hub asked for.
+  const own = [...w.files.keys()].find(path => path.endsWith('C:/Users/dana/.claude/claude-mods/hub/sessions/sess-1234abcd.json'))
+  expect(own).toBeDefined()
+  expect(JSON.parse(w.files.get(own ?? '') ?? '{}')).toMatchObject({ id: 'sess-1234abcd', project: 'shop', cwd: 'C:\\work\\shop' })
+  expect([...w.files.keys()].filter(path => !path.includes('C:/Users/dana/.claude/claude-mods/hub/'))).toEqual([])
 })
 
 test('a mod that names itself in its text is not named twice: "probe: …" in a notice or toast shows once', { plugins: [probe] }, async ($, on) => {

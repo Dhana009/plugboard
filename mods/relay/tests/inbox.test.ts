@@ -8,7 +8,7 @@ import type { RelayNet } from '../types'
 import { telegram } from '../hooks/adapters/telegram'
 import { extensionOf, fileNameOf, fromBase64, joinBase64, leadingTags, routeTags, sortItem, toBase64 } from '../hooks/inbox'
 import { leaseAction, parseLease } from '../hooks/lease'
-import { homeOf, readInboxSettings } from '../hooks/settings'
+import { homeOf, readBot, readInboxSettings, tokenFor } from '../hooks/settings'
 import { jobFor } from '../hooks/schedule'
 import { ALL, DIR, HOME, INBOX_TOKEN, ME, ON, OTHER, OWNER, ROOT, STRANGER, TOKEN, lead, otherSession, pass, relay, say, sentTo, share, start, tap, world } from './fake'
 import type { World } from './fake'
@@ -636,6 +636,12 @@ test('the home folder is HOME, else USERPROFILE, else HOMEDRIVE and HOMEPATH: a 
   expect(homeOf({ HOME: '', USERPROFILE: 'C:\\Users\\dana' })).toBe('C:/Users/dana')
   expect(homeOf({ HOMEDRIVE: 'D:', HOMEPATH: '\\Users\\dana' })).toBe('D:/Users/dana')
   expect(homeOf({})).toBe('')
+  // A project bot for a Windows folder: \\ or /, any case of the drive path, matches the session's folder.
+  const pairs: string[] = []
+  const windowsBot = readBot({ telegramToken: 'd', telegramProjectTokens: 'C:\\Work\\Shop=p1, D:/blog=p2, shop=p3' }, 'telegram', pairs)
+  expect(pairs).toEqual(['telegramProjectTokens: pair 3 needs a full folder path (skipped)'])
+  expect(tokenFor(windowsBot, 'c:\\work\\shop\\src', '')).toEqual({ token: 'p1', folder: 'C:/Work/Shop' })
+  expect(tokenFor(windowsBot, 'C:\\work\\shopping', '').token).toBe('d')
   const seen = world(on, { env: { HOME: '', USERPROFILE: 'C:\\Users\\dana', RELAY_COLLECT: '1' }, platform: 'windows' })
   fakeHub(on)
   await collectRun($)

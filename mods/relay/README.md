@@ -60,7 +60,7 @@ All of them are in `/config` under relay, and on the hub's Home tab. Every kind 
 | `doneAfterSeconds` | A turn shorter than this sends no "done" message (a failed turn always does). Default `60`. | `300` |
 | `feedback` | 👍, 👎 and 📝 Note under plugins' notices. Notes and reactions are saved either way. Default off. | `true` |
 | `telegramToken` | The default bot's token, for every project. Secret. | `7212345678:AAH3k...` |
-| `telegramProjectTokens` | Bots for some projects: `<folder>=<token>` pairs, comma-separated. A session whose folder is inside one uses that bot; every other session uses the default. Secret. | `/Users/dana/shop=7311111111:AAF...,/Users/dana/blog=7322222222:AAG...` |
+| `telegramProjectTokens` | Bots for some projects: `<folder>=<token>` pairs, comma-separated. A session whose folder is inside one uses that bot; every other session uses the default. On Windows a folder is written `C:\\Users\\dana\\shop` or `C:/Users/dana/shop`, in any case. Secret. | `/Users/dana/shop=7311111111:AAF...,/Users/dana/blog=7322222222:AAG...` |
 | `telegramOwnerId` | Your numeric Telegram user id. The only one whose replies and taps count. | `5512345678` |
 | `inboxRoutes` | The inbox: bots and the plugins each serves, `@bot=plugin,plugin` separated by `;`, a `*` after the bot's default plugin. Empty: no inbox. | `@my_memory_bot=second-nature; @my_main_bot=research*,ci-watch` |
 | `telegramInboxTokens` | Tokens of bots used only as inboxes, comma-separated. Secret. | `7333333333:AAJ...` |

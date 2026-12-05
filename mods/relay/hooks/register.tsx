@@ -43,6 +43,7 @@ import type { FeedbackValue } from './routing'
 import type { SessionInfo } from './routing'
 import { FAILING_FILE, REMOVED_ITSELF, jobFor, jobPaths } from './schedule'
 import type { Platform } from './schedule'
+import { baseNameOf } from './shared/paths'
 import { KINDS, allTokens, homeOf, readBot, readInboxSettings, readSettings, routeOf, tokenFor } from './settings'
 import type { InboxRoute, InboxSettings, Settings } from './settings'
 
@@ -1103,7 +1104,7 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
   rt.dir = `${rt.home}/${STATE_DIR}`
   rt.me = await $.session.id()
   rt.root = await $.session.root().catch(() => '')
-  rt.project = rt.root.split('/').filter(Boolean).at(-1) ?? 'project'
+  rt.project = baseNameOf(rt.root) || 'project'
   // The engine lists the variables a module reads, so the name is spelled here; it is COLLECT_ENV.
   rt.isCollectRun = !rt.isInteractive && (await $.env.get('RELAY_COLLECT').catch(() => undefined)) === '1'
   const newBot = (adapter: RelayAdapter, token: string, ownerId: string, sends: boolean, folder?: string): Bot => ({

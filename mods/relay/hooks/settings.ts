@@ -1,5 +1,6 @@
 import type { RelayKind, RelayRule } from '../types'
 import { INBOX_DEFAULTS } from './constants'
+import { isFullPath, isInside, slashed } from './shared/paths'
 
 /** The kinds, in the order the README and /relay status list them. */
 export const KINDS: readonly RelayKind[] = ['permission', 'blocked', 'question', 'done', 'notice']
@@ -73,10 +74,10 @@ export function readBot(options: Readonly<Record<string, unknown>>, app: string,
   const pairs = text(options[`${app}ProjectTokens`]).split(',').map(pair => pair.trim()).filter(pair => pair !== '')
   pairs.forEach((pair, index) => {
     const cut = pair.lastIndexOf('=')
-    const folder = cut > 0 ? pair.slice(0, cut).trim().replace(/\/+$/, '') : ''
+    const folder = cut > 0 ? slashed(pair.slice(0, cut).trim()) : ''
     const token = cut > 0 ? pair.slice(cut + 1).trim() : ''
     if (folder === '' || token === '') problems.push(`${app}ProjectTokens: pair ${index + 1} is not <folder>=<token> (skipped)`)
-    else if (!folder.startsWith('/') && !folder.startsWith('~')) problems.push(`${app}ProjectTokens: pair ${index + 1} needs a full folder path (skipped)`)
+    else if (!isFullPath(folder)) problems.push(`${app}ProjectTokens: pair ${index + 1} needs a full folder path (skipped)`)
     else projects.push({ folder, token })
   })
   const owner = text(options[`${app}OwnerId`])
@@ -136,21 +137,14 @@ export function readInboxSettings(options: Readonly<Record<string, unknown>>, pr
 export const routeOf = (routes: readonly InboxRoute[], username: string): InboxRoute | undefined =>
   routes.find(one => one.bot.toLowerCase() === username.replace(/^@/, '').toLowerCase())
 
-/**
- * The person's home folder: HOME, else USERPROFILE (Windows sets it, and usually not HOME), else HOMEDRIVE and
- * HOMEPATH. Backslashes become `/` (Windows takes both) and a trailing one is dropped, so relay's paths join the same everywhere.
- */
-export function homeOf(env: { HOME?: string; USERPROFILE?: string; HOMEDRIVE?: string; HOMEPATH?: string }): string {
-  const found = [env.HOME, env.USERPROFILE, env.HOMEDRIVE !== undefined && env.HOMEDRIVE !== '' && env.HOMEPATH !== undefined && env.HOMEPATH !== '' ? `${env.HOMEDRIVE}${env.HOMEPATH}` : '']
-    .map(value => (value ?? '').trim())
-    .find(value => value !== '') ?? ''
-  return found.replace(/\\/g, '/').replace(/\/+$/, '')
-}
+/** The person's home folder (HOME, else USERPROFILE, else HOMEDRIVE and HOMEPATH): shared with the hub (shared/paths.ts). */
+export { homeOf } from './shared/paths'
 
 /** The token a session uses: the project pair whose folder holds its working folder, else the default (R11, R12). */
 export function tokenFor(bot: BotSettings, cwd: string, home: string): { token: string; folder?: string } {
   const at = (folder: string): string => (folder.startsWith('~') ? `${home.replace(/\/+$/, '')}${folder.slice(1)}` : folder)
-  const pair = bot.projects.find(one => cwd === at(one.folder) || cwd.startsWith(`${at(one.folder)}/`))
+  // `/` and `\\` alike, and a Windows drive path without case, so C:\\Work\\shop is inside a pair for C:/work/shop.
+  const pair = bot.projects.find(one => isInside(cwd, at(one.folder)))
   return pair === undefined ? { token: bot.token } : { token: pair.token, folder: pair.folder }
 }
 
