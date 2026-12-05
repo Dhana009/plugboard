@@ -156,21 +156,21 @@ token; it reads files.
    open, relay reads the bot itself and messages arrive within seconds.
 
 Telegram keeps a bot's messages for 24 hours. A message sent while the computer is off longer than that is lost.
-Only your own messages in the private chat are kept (`telegramOwnerId`); anyone else's are dropped unread.
+Only your own messages in the private chat are kept (`telegramOwnerId`); anyone else's are dropped unread. With no owner id set, an inbox bot is not read at all (run `/relay setup`).
 
 ### On your phone
 
 * 🤝 on your message: saved. 👍: every plugin it went to is done with it.
 * A bot shared by several plugins sorts each message by the first rule that fits: a reply goes where the message it
   answers went (a reply to a plugin's notice, to that plugin); a text that starts with tags of the bot's plugins goes
-  to each tagged plugin; else to the bot's default (`*`). With no default the bot asks "Who is this for?" with a
+  to each tagged plugin (`#sn` or `/sn`); else to the bot's default (`*`). With no default the bot asks "Who is this for?" with a
   button per plugin, and the message waits until you tap one, or until you give the bot a default (the next read
   sorts it). Give every shared bot a default to skip the question.
 * Tags: a plugin's name is always its tag (`#second-nature`), and the short tag it asked for works too (`#sn`). Only
   the plugins linked to that bot count; any other `#word` is plain text. A short tag two of the bot's plugins asked
   for counts for neither (`/relay status` names the clash); their names still work.
 * A file Telegram refuses as too big (its limit for bots is 20 MB) is kept as a message without the file, at once. A
-  file that fails to download for any other reason waits on a pending list and is tried again on every read, while
+  file that fails to download for any other reason waits on a pending list and is tried again on the reads when it is due (the wait doubles from 5 seconds up to 5 minutes), while
   the bot's later messages are saved as usual; after `inboxGiveUpHours` its message is kept without the file.
 * On a bot that also carries relay's notices, notes, taps and reactions on those notices are feedback as before. A
   reply to one of relay's messages is also kept as a message: for the notice's plugin when it is linked to the bot,
@@ -185,7 +185,7 @@ session file and leaves any bot a session reads alone. `/relay schedule on` writ
 `plugboard-relay-collect`: a launchd agent on macOS (`~/Library/LaunchAgents`), a systemd user timer on Linux
 (`~/.config/systemd/user`), a Task Scheduler task on Windows (it starts `wscript` on a small
 `plugboard-relay-collect.vbs` in relay's folder, which runs `plugboard-relay-collect.cmd` hidden, so no window opens
-every few minutes). On Windows, relay's folder is under `USERPROFILE` when `HOME` is not set. `/relay schedule off` removes it. Files over 4 MB are
+every few minutes). On Windows, relay's folder is under `USERPROFILE` when `HOME` is not set. `/relay schedule off` removes it: run it **before** you remove relay, or the job keeps starting Claude Code every few minutes, and with relay gone its `/relay collect` text goes to the model as a prompt (a cost). Files over 4 MB are
 downloaded with `curl` (on macOS, most Linux systems and Windows 10 and later); the bot's address goes to curl on its
 standard input, never in the process list. While a run works it renews the bot's lease every 10 seconds, and it
 stops work on a bot at once if another reader takes it over.
@@ -199,9 +199,11 @@ unchanged.
 * **Ask.** Write `asks/<plugin>.json` when the plugin is installed or set up:
   `{"plugin": "second-nature", "why": "turns your voice notes into notes", "tag": "#sn"}`. relay shows the ask to the
   owner, who adds the plugin to a bot's entry in `inboxRoutes`. Your name is always a tag that sorts a message to
-  you; `tag` is an extra, short one (it counts for nobody on a bot where another plugin asked for the same). Nothing
-  reaches a plugin from a bot the owner has not linked it to.
-* **Read.** `mail/<plugin>.jsonl` gets one line per message for the plugin, oldest first; lines are never removed,
+  you; `tag` is an extra, short one (it counts for nobody on a bot where another plugin asked for the same). relay
+  sorts a message to a plugin only from a bot the owner has linked it to. That is sorting, not a lock: the files are
+  plain files that any installed plugin can read, so install only plugins you trust with your inbox.
+* **Read.** `mail/<plugin>.jsonl` gets one line per message for the plugin, in the order relay sorted them (not always the order sent: an item whose
+  download was retried is added late; order by `date` in `item.json` if it matters); lines are never removed,
   moved or changed:
 
   ```json
@@ -339,7 +341,7 @@ computer is off for more than Telegram's 24 hours, and answers in the chat only 
 | `hooks/register.tsx` | wiring Claude Code's and the hub's events to the parts above, and the files |
 
 To add an app that polls and has buttons, write `hooks/adapters/<app>.ts` behind the `RelayAdapter` type in
-`types/index.d.ts`, add it to `hooks/adapters/index.ts`, and add its `<app>Token`, `<app>ProjectTokens` and
+`types/index.d.ts`, add it to `hooks/adapters/index.ts`, and add its `<app>Token`, `<app>ProjectTokens`, `<app>InboxTokens` and
 `<app>OwnerId` settings to `.claude-plugin/plugin.json`.
 
 ## Credits

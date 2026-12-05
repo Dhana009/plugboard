@@ -31,8 +31,12 @@ export type JobInput = {
   uid?: string
 }
 
-/** What the job runs: a local command, with no model call (`total_cost_usd` 0). */
-export const COMMAND_ARGS = ['-p', '--no-session-persistence', '/relay collect'] as const
+/**
+ * What the job runs: a local command, with no model call (`total_cost_usd` 0) only while relay is loaded. With relay
+ * removed, or its command not registered, `claude -p` sends this text to the model every run, so `/relay schedule off`
+ * must come before removing relay (README, "Who reads a bot"). `--max-budget-usd` caps what one such run can spend.
+ */
+export const COMMAND_ARGS = ['-p', '--no-session-persistence', '--max-budget-usd', '0.05', '/relay collect'] as const
 
 const xml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 /** A systemd value: quoted, with `%` (its specifiers) and `\\` and `"` escaped. */

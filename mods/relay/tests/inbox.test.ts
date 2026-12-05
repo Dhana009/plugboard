@@ -548,7 +548,7 @@ test('/relay schedule on writes the OS job for the system and installs it; off t
   const plist = `${HOME}/Library/LaunchAgents/plugboard-relay-collect.plist`
   expect(await relay($, 'schedule on')).toContain('relay schedule: on.')
   const text = seen.files.get(plist) ?? ''
-  expect(text).toContain('<string>/usr/local/bin/claude</string>\n    <string>-p</string>\n    <string>--no-session-persistence</string>\n    <string>/relay collect</string>')
+  expect(text).toContain('<string>/usr/local/bin/claude</string>\n    <string>-p</string>\n    <string>--no-session-persistence</string>\n    <string>--max-budget-usd</string>\n    <string>0.05</string>\n    <string>/relay collect</string>')
   expect(text).toContain('<key>RELAY_COLLECT</key><string>1</string>')
   expect(text).toContain('<key>StartInterval</key><integer>420</integer>')
   expect(seen.processes.filter(one => one.argv[0] === 'launchctl').map(one => one.argv.join(' '))).toEqual(['launchctl bootout gui/501/plugboard-relay-collect', `launchctl bootstrap gui/501 ${plist}`])
@@ -558,13 +558,13 @@ test('/relay schedule on writes the OS job for the system and installs it; off t
 
   const linux = jobFor({ platform: 'linux', claude: '/opt/claude 1/claude', home: HOME, dir: DIR, minutes: 5, path: '/usr/bin' })
   expect(linux.files.map(one => one.path)).toEqual([`${HOME}/.config/systemd/user/plugboard-relay-collect.service`, `${HOME}/.config/systemd/user/plugboard-relay-collect.timer`])
-  expect(linux.files[0]?.text).toContain('ExecStart="/opt/claude 1/claude" "-p" "--no-session-persistence" "/relay collect"')
+  expect(linux.files[0]?.text).toContain('ExecStart="/opt/claude 1/claude" "-p" "--no-session-persistence" "--max-budget-usd" "0.05" "/relay collect"')
   expect(linux.files[0]?.text).toContain('Environment=RELAY_COLLECT=1')
   expect(linux.files[1]?.text).toContain('OnUnitActiveSec=300s')
   expect(linux.on.at(-1)).toEqual(['systemctl', '--user', 'enable', '--now', 'plugboard-relay-collect.timer'])
   const windows = jobFor({ platform: 'windows', claude: 'C:/Users/me/claude.exe', home: HOME, dir: 'C:/Users/me/.claude/plugboard/relay', minutes: 5, path: '' })
   expect(windows.files[0]?.text).toContain('set RELAY_COLLECT=1\r\n')
-  expect(windows.files[0]?.text).toContain('"C:\\Users\\me\\claude.exe" "-p" "--no-session-persistence" "/relay collect"')
+  expect(windows.files[0]?.text).toContain('"C:\\Users\\me\\claude.exe" "-p" "--no-session-persistence" "--max-budget-usd" "0.05" "/relay collect"')
   // Started hidden: Task Scheduler runs wscript (no console window) on a .vbs that runs the .cmd with window style 0.
   expect(windows.files[1]?.path).toBe('C:/Users/me/.claude/plugboard/relay/plugboard-relay-collect.vbs')
   expect(windows.files[1]?.text).toContain('CreateObject("WScript.Shell").Run """C:\\Users\\me\\.claude\\plugboard\\relay\\plugboard-relay-collect.cmd""", 0, True')

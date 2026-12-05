@@ -86,7 +86,7 @@ when they like and say when they are done. relay shows progress on the phone wit
   open Claude Code session          OS scheduler, every N minutes
   (relay leader, as today)          claude -p --no-session-persistence "/relay collect"
         └───────────────┬────────────────┘
-                 relay collector ──▶ items/<bot>/<day>/<id>/  (store, written once)
+                 relay collector ──▶ items/<bot>/<day>/<update id>/  (store, written once)
                         │ sorter
                         ▼
                  mail/<plugin>.jsonl  ──▶  second-nature, research, …  (read at their pace)
@@ -145,7 +145,8 @@ plugin wants it yet (it waits in "unsorted"), so nothing read from Telegram is l
   decided as `_kind` in `collect.py` does today.
 * `links`: every link in the text or caption, in order, once each (`_links` in `collect.py`, including UTF-16 offsets).
 * `about`: the item this one belongs with: the item it replies to, or, for a voice note or audio, the last link item
-  from the same chat within `inboxAboutMinutes` (default 10, second-nature's `sharesReasonMinutes`). Rule as
+  from the same chat sent at most `inboxAboutMinutes` before it (default 10, second-nature's `sharesReasonMinutes`);
+  exactly that long still counts. Rule as
   `_reason_of` in `collect.py`.
 * **Paths never hold the sender's text.** An item's folder is built only from the bot's numeric id, the date and the
   numeric update id. Its file is always named `<kind>.<ext>` (`voice.oga`, `photo.jpg`, `video.mp4`, `audio.<ext>`,
@@ -158,7 +159,8 @@ plugin wants it yet (it waits in "unsorted"), so nothing read from Telegram is l
   relay never judges "too big" itself, so a file whose size Telegram did not report is treated the same way. Any other failed download moves the message to the bot's pending list,
   `pending-<bot>.json` (written by the lease holder alone, like `poll-<bot>.json`), with the Telegram file id and the
   time of the first failure; the offset moves on and the bot's later messages are saved as items as usual. Each
-  collect retries every pending download. On success the item is written with its file; once `inboxGiveUpHours`
+  collect retries every pending download that is due (the wait after each failure doubles, from 5 seconds up to 5
+  minutes, so a run may skip one). On success the item is written with its file; once `inboxGiveUpHours`
   (default 24) have passed since the first failure it is written without the file, `file_error` saying why. Because
   the offset is never held, Telegram's 24-hour hold cannot expire any later message, whatever the give-up time. The
   item's `date` is the message's own time, so a late item still sorts into its day and its `about` is worked out
@@ -180,10 +182,15 @@ A bot with one plugin needs no sorting. On a bot with several, the first rule th
 1. **Reply.** A reply to an earlier item goes where that item went. A reply to a notice a plugin sent through relay
    goes to that plugin, if it is linked to this bot (the notice's source is known from the sent message's id, as
    feedback finds it today); the feedback line is still written as today, so the feedback contract is unchanged.
-2. **Tag.** The text starts with one or more tags of plugins linked to this bot (`#sn`, `#research`); it goes to
-   each. A plugin's name is always its tag (`#second-nature`); the tag it asks for (below) is an extra one. A tag that
-   names no plugin linked to this bot is plain text, and sorting goes on to the next rule. An asked tag that two
-   plugins linked to the same bot share counts for neither; `/relay status` names the clash, and their names still
+2. **Tag.** A tag is `#` or `/` followed by one or more letters, digits, `_`, `.` or `-`, compared without case
+   (`#sn`, `/sn`, `#Second-Nature`). Tags are read only at the start of the text, after any spaces: one or more
+   tags, each followed by a space or the end of the text; the tag part ends at the first word that is not a tag
+   (`#sn /research look at this` has the tags `sn` and `research`; `look #sn` has none). The message goes to every
+   plugin linked to this bot whose tag it carries. Each such plugin has two tags: its name (`#second-nature` or
+   `/second-nature`) and, if it asked for one, its asked tag, written in `asks/<plugin>.json` without a prefix (a
+   leading `#` or `/` there is ignored); both prefixes work for both. A tag that names no plugin linked to this bot is
+   plain text, and sorting goes on to the next rule. An asked tag that two plugins linked to the same bot share, or
+   that equals another linked plugin's name, counts for neither; `/relay status` names the clash, and the names still
    work as tags.
 3. **Default.** The bot's `*` plugin.
 4. **Ask.** No default: the bot answers the message with buttons, one per linked plugin ("Who is this for?
@@ -208,12 +215,14 @@ A plugin asks; the owner allows (DJ's answer 3). A plugin writes `asks/<plugin>.
 Home tab ("second-nature asks to read a bot: add it to inboxRoutes"). A plugin is sorted to from a bot only when it appears in
 that bot's entry in `inboxRoutes`; removing it there stops new items reaching it, and its old mailbox stays.
 
-Trade-off: one more step for the owner at install, in return for no plugin reading private messages unseen.
+Trade-off: one more step for the owner at install, in return for a plugin being sorted only the messages the owner linked
+to it. This is sorting, not a lock: items and mailboxes are plain files under `~/.claude/plugboard/relay/`, and any
+installed plugin can read them directly, so install only plugins you trust with your inbox.
 
 ### Reading, finishing and the reaction
 
 A plugin reads `mail/<plugin>.jsonl` past its own mark (kept wherever it likes) and opens each item's folder. It
-writes its own work in `items/…/<id>/by/<plugin>/` and nowhere else in the item (second-nature's `said.txt` and
+writes its own work in `items/<bot>/<yyyy-mm-dd>/<update id>/by/<plugin>/` and nowhere else in the item (second-nature's `said.txt` and
 `prep.md` move there). When done, it appends one line `{"key"}` (the item's `key`) to `done/<plugin>.jsonl`. In an open session relay also
 publishes `x.relay.item` on the hub (`{ plugin, key, path }`) so a mod can start at once.
 
@@ -247,11 +256,12 @@ the other rules. So a voice reply to a notice is kept too.
 The inbox contract is tested like the sending contract (`tests/contract.test.ts`): a new `tests/inbox.test.ts` runs
 against the in-memory Telegram (`tests/fake.ts`), row by row, and a later relay runs it unchanged. It passes when
 every row holds; one failing row fails it. The rows start from second-nature's real cases: each kind of message saved
-with its file; a link then a voice note within 10 minutes (linked) and after 11 (not); a reply to an item; a file `getFile` refuses as too big, once with a reported size and once without (both written at once without the
+with its file; a link then a voice note exactly 10 minutes later (linked) and 10 minutes 1 second later (not); a reply to an item; a file `getFile` refuses as too big, once with a reported size and once without (both written at once without the
 file); a document named `..\CON:x.exe` (saved as `document.bin`, inside its folder); a download failing then
 succeeding; a download failing for the whole give-up time while three later messages arrive (the three are saved at
 once, the failing one is saved without its file after 24 hours); a stranger's message (nothing saved); a 409 from a second reader (nothing
-lost, retried); each sorting rule on a bot with one plugin and with three; a tag of a plugin not linked to the bot (plain text); a tag
+lost, retried); each sorting rule on a bot with one plugin and with three; tags `#sn /research look` (both plugins) and `look #sn`
+(no tag); an asked tag written as `#sn` in the asks file (works as `sn`); a tag of a plugin not linked to the bot (plain text); a tag
 asked by two plugins on one bot (counts for neither); an unsorted item sorted to the new default at the next collect
 after the owner adds one; two plugins done, then 👍; two bots linked to one plugin, both with update 812345, one marked done (only that
 item gets 👍); a session leading
@@ -289,8 +299,9 @@ nothing).
 ## Cross-cutting concerns
 
 * **Security:** tokens stay in Claude Code's secure storage and are scrubbed from every error (`scrub` in the adapter).
-  Messages from anyone but `telegramOwnerId` are dropped unread, as today. A plugin reads only bots the owner put in
-  `inboxRoutes`. Files from Telegram are saved under names built from the kind and a checked extension, never from the sender's
+  Messages from anyone but `telegramOwnerId` are dropped unread, as today; with no owner id set, an inbox bot is not
+  read at all. A plugin is sorted messages only from bots the owner put in `inboxRoutes`; that is sorting, not access
+  control (see "Who may read which bot"). Files from Telegram are saved under names built from the kind and a checked extension, never from the sender's
   file name (The store, "Paths never hold the sender's text"), and never run; plugins must treat item text and files as untrusted input, and the README says so, because
   a forwarded message can carry instructions meant for an agent.
 * **Privacy:** everything stays on the owner's computer under `~/.claude/plugboard/relay/`; relay never deletes items.
@@ -300,7 +311,11 @@ nothing).
   collect run and its result, items saved today, unsorted items, asks waiting, and each plugin's mailbox count and how
   many it has marked done. The scheduled run writes one JSON line per run to `log/collect.jsonl` (last 50 kept), as
   second-nature's collector prints today.
-* **Money:** none. Collect runs make no model call (checked: `total_cost_usd` 0). Telegram's Bot API is free.
+* **Money:** none while relay is loaded: collect runs make no model call (checked: `total_cost_usd` 0). The job only
+  runs `claude -p "/relay collect"`; if relay is not loaded (removed, or its command failed to register) that text goes to
+  the model as a prompt, up to 288 times a day at 5 minutes; the job passes `--max-budget-usd 0.05` (not shown in the
+  commands above), so each such run is capped at 5 cents. Run `/relay schedule off` before removing relay.
+  Telegram's Bot API is free.
 * **The owner's files:** relay writes only under `~/.claude/plugboard/relay/` and the one OS job file it names in
   `/relay schedule`. It never writes in a plugin's `by/<plugin>/` folder, its `asks/` or `done/` file, or
   second-nature's shares home.

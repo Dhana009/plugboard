@@ -148,11 +148,11 @@ export function itemOf(input: { up: RelayUpdate; bot: string; botName: string; a
   }
 }
 
-/** The plugin tags a text starts with, lower case, without `#` (`#sn #research look` → sn, research). */
+/** The plugin tags a text starts with, lower case, without `#` or `/` (`#sn /research look` → sn, research). */
 export function leadingTags(text: string): string[] {
   const tags: string[] = []
   let rest = text.trimStart()
-  for (let match = /^#([\w.-]+)(?:\s+|$)/.exec(rest); match !== null; match = /^#([\w.-]+)(?:\s+|$)/.exec(rest)) {
+  for (let match = /^[#/]([\w.-]+)(?:\s+|$)/.exec(rest); match !== null; match = /^[#/]([\w.-]+)(?:\s+|$)/.exec(rest)) {
     tags.push((match[1] ?? '').toLowerCase())
     rest = rest.slice(match[0].length)
   }

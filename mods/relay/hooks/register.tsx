@@ -210,6 +210,24 @@ async function readJson($: EngineInterface, path: string): Promise<unknown> {
   }
 }
 
+/**
+ * Like readJson, but a file that is there and cannot be read is an error (the caller must not go on from an empty list and
+ * overwrite it; the next poll tries again). A file that reads but is not JSON (a cut-off write) is kept aside as
+ * `<file>.damaged-<time>` and read as empty, so one damaged file cannot stop the bot being read for good.
+ */
+async function readKept($: EngineInterface, path: string): Promise<unknown> {
+  if (!(await $.fs.exists(path).catch(() => false))) return undefined
+  const text = await $.fs.read(path)
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    const aside = `${path}.damaged-${await $.clock.now()}`
+    await $.fs.rename(path, aside)
+    $.ui.log(`${NAME}: ${path} was not readable JSON; kept as ${aside} and started again from empty`, { to: 'debug' })
+    return undefined
+  }
+}
+
 async function writeJson($: EngineInterface, path: string, value: unknown): Promise<void> {
   try {
     await $.fs.write(path, JSON.stringify(value))
@@ -441,7 +459,16 @@ async function pollRound($: EngineInterface, rt: Runtime, bot: Bot, epoch: numbe
   if (bot.lead.epoch !== epoch || !bot.lead.isVerified || rt.ended) return
   const now = await $.clock.now()
   if (isLeaseTaken(parseLease(await readJson($, paths.lease(rt, bot))), rt.me, now)) return stepDown(bot)
-  if (now >= bot.lead.backoffUntil) await pollUpdates($, rt, bot, epoch)
+  if (now >= bot.lead.backoffUntil) {
+    try {
+      await pollUpdates($, rt, bot, epoch)
+    } catch (error) {
+      // A file error must not end polling (the heartbeat would keep the lease and nobody would read the bot): wait, then try again.
+      bot.lead.backoffMs = backoff(bot.lead.backoffMs)
+      bot.lead.backoffUntil = (await $.clock.now()) + bot.lead.backoffMs
+      $.ui.log(`${NAME}: poll failed: ${messageOf(error)}`, { to: 'debug' })
+    }
+  }
   if (bot.lead.epoch !== epoch) return
   schedulePoll($, rt, bot, Math.max(POLL_GAP_MS, bot.lead.backoffUntil - (await $.clock.now())))
 }
@@ -463,6 +490,15 @@ async function pollUpdates($: EngineInterface, rt: Runtime, bot: Bot, epoch: num
   const poll = bot.lead.poll ?? { isReady: false, offset: '', seen: [], candidates: [] }
   bot.lead.poll = poll
   const net = netOf($)
+  // With no owner id every message would be dropped as "not the owner" and Telegram would delete it: only learn who wrote
+  // (for /relay setup), confirm nothing (the offset stays), and handle nothing.
+  if (bot.inbox !== undefined && bot.ownerId === '') {
+    const peek = await bot.adapter.updates(net, bot.token, poll.offset, 0)
+    if (bot.lead.epoch !== epoch || !peek.ok) return
+    learn(poll, peek.items, '')
+    await writeJson($, paths.poll(rt, bot), poll)
+    return
+  }
   const reply = await bot.adapter.updates(net, bot.token, poll.offset, poll.isReady ? POLL_WAIT_SECONDS : 0)
   if (bot.lead.epoch !== epoch) return
   if (!reply.ok) {
@@ -528,7 +564,11 @@ async function handleUpdate($: EngineInterface, rt: Runtime, bot: Bot, sessions:
     ...(mark.notice === undefined || mark.notice === '' ? {} : { notice: mark.notice }),
     ...(routed.sender === undefined ? {} : { project: routed.sender.project, session: routed.sender.id }),
   }
-  await writeLines($, paths.feedback(rt, bot), [...(await readLines($, paths.feedback(rt, bot))), row])
+  // Added to the file's text as it is: a failed read or a line that does not parse must never wipe earlier feedback.
+  const file = paths.feedback(rt, bot)
+  const kept = (await $.fs.exists(file).catch(() => true)) ? await $.fs.read(file).catch(() => undefined) : ''
+  if (kept === undefined) $.ui.log(`${NAME}: feedback was not saved: ${file} could not be read`, { to: 'debug' })
+  else await $.fs.write(file, `${kept}${kept === '' || kept.endsWith('\n') ? '' : '\n'}${JSON.stringify(row)}\n`).catch(error => $.ui.log(`${NAME}: could not write ${file}: ${messageOf(error)}`, { to: 'debug' }))
   if (routed.tapId !== undefined) await bot.adapter.answerTap(net, bot.token, routed.tapId, SAY.saved(mark.value))
   else if (mark.kind === 'note') await bot.adapter.send(net, bot.token, up.chat, SAY.noteSaved, undefined, up.messageId)
 }
@@ -603,8 +643,8 @@ async function inboxContext($: EngineInterface, rt: Runtime, bot: Bot, reader: R
     dir: rt.dir,
     reader,
     inbox: rt.inbox,
-    state: parseItemsState(await readJson($, inboxPaths(rt.dir).state(bot.key))),
-    pending: parsePending(await readJson($, inboxPaths(rt.dir).pending(bot.key))),
+    state: parseItemsState(await readKept($, inboxPaths(rt.dir).state(bot.key))),
+    pending: parsePending(await readKept($, inboxPaths(rt.dir).pending(bot.key))),
     tagsOf: routeTags(reader.route, askedTags(await readAsks(io, rt.dir))).tagsOf,
     sourceOf: messageId => {
       const key = sentKey(bot.key, bot.ownerId, notes[messageId] ?? messageId)
@@ -740,7 +780,12 @@ async function collect($: EngineInterface, rt: Runtime): Promise<string> {
   for (const route of rt.inbox.routes) {
     const bot = rt.bots.find(one => one.inbox === route)
     if (bot === undefined) {
-      rows.push({ bot: `@${route.bot}`, result: 'no token' })
+      // Not found among the checked bots: no token for it, or Telegram rejected it, or the network could not be reached.
+      rows.push({ bot: `@${route.bot}`, result: 'failed', error: 'no working token for this bot (none set, rejected, or Telegram not reached)' })
+      continue
+    }
+    if (bot.ownerId === '') {
+      rows.push({ bot: `@${route.bot}`, result: 'failed', error: 'no owner id (telegramOwnerId): nothing was read; run /relay setup' })
       continue
     }
     const label = `@${bot.name.replace(/^@/, '')}`
@@ -899,7 +944,9 @@ async function schedule($: EngineInterface, rt: Runtime, word: string): Promise<
     return `relay schedule: off. The job ${JOB_NAME} is removed; messages are read only while a session is open.`
   }
   const found = await run(platform === 'windows' ? ['where', 'claude'] : ['/bin/sh', '-lc', 'command -v claude'])
-  const claude = found.exitCode === 0 ? (found.stdout.split(/\r?\n/)[0] ?? '').trim() : ''
+  // On Windows `where` may list an extensionless npm shim before claude.cmd: take the first one a job can run.
+  const listed = found.exitCode === 0 ? found.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '') : []
+  const claude = (platform === 'windows' ? listed.find(line => /\.(exe|cmd|bat|com)$/i.test(line)) : undefined) ?? listed[0] ?? ''
   if (claude === '') return 'relay schedule: the claude program was not found on your PATH, so no job was written.'
   const job = jobFor({ platform, claude, home: rt.home, dir: rt.dir, minutes: rt.inbox.collectMinutes, path: (await $.env.get('PATH').catch(() => undefined)) ?? '', uid: await uidOf($, platform) })
   for (const file of job.files) await $.fs.write(file.path, file.text)
@@ -956,27 +1003,19 @@ async function consumeInbox($: EngineInterface, rt: Runtime): Promise<void> {
       rt.doneFrom = { ...rt.doneFrom, [writer]: entry.seq }
       if (!isSeen) rt.doneKeys = [...rt.doneKeys, entry.key].slice(-SENT_KEEP)
       await writeJson($, paths.done(rt, rt.me), { from: rt.doneFrom, keys: rt.doneKeys })
-      if (!isSeen) await handleEntry($, rt, entry)
+      if (!isSeen) handleEntry(rt, entry)
     }
   } finally {
     rt.isConsuming = false
   }
 }
 
-/** A reply becomes the owner's prompt in this session (queued while Claude works); a tap settles its request. */
-async function handleEntry($: EngineInterface, rt: Runtime, entry: InboxEntry): Promise<void> {
-  if (entry.kind === 'tap') {
-    if (entry.requestId !== undefined && entry.verdict !== undefined && rt.waiting.has(entry.requestId)) rt.answers.set(entry.requestId, entry.verdict)
-    return
-  }
-  const text = (entry.text ?? '').trim()
-  if (text === '') return
-  await log($, rt, { dir: 'in', kind: 'reply', text })
-  await publish($, { topic: 'channel.inbound', data: { channel: entry.channel, from: 'owner', text: oneLine(mask(text, tokensOf(rt)), 400), isOwner: true } })
-  // Submitted from a timer: a hook may not submit while it holds the turn (docs/ARCHITECTURE.md section 2).
-  $.clock.after(0, () => {
-    void $.prompt.submit({ text, asUser: true }).catch(error => $.ui.log(`${NAME}: the reply could not become a prompt: ${messageOf(error)}`, { to: 'debug' }))
-  })
+/**
+ * A tap settles its request. A reply is never made a prompt: relay sends nothing on to Claude (routing.ts), and any
+ * file that can reach this folder must not be able to type as the owner.
+ */
+function handleEntry(rt: Runtime, entry: InboxEntry): void {
+  if (entry.kind === 'tap' && entry.requestId !== undefined && entry.verdict !== undefined && rt.waiting.has(entry.requestId)) rt.answers.set(entry.requestId, entry.verdict)
 }
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────────────────────────────

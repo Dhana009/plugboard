@@ -312,15 +312,31 @@ async function sortNew(ctx: Context, entry: Entry, up: RelayUpdate): Promise<Sor
   return sorted
 }
 
-/** One line per plugin in its mailbox, and `x.relay.item` in an open session. */
-async function deliver(ctx: Context, entry: Entry, plugins: readonly string[]): Promise<void> {
+/**
+ * One line per plugin in its mailbox, and `x.relay.item` in an open session. A line that could not be written is not
+ * counted as delivered: the item goes on the unsorted list, so the next collect sorts it again. Resolves whether
+ * every plugin got its line.
+ */
+async function deliver(ctx: Context, entry: Entry, plugins: readonly string[]): Promise<boolean> {
   const at = await ctx.io.now()
+  const reached: string[] = []
   for (const plugin of plugins) {
-    await appendMail(ctx.io, inboxPaths(ctx.dir).mail(plugin), { key: entry.key, path: entry.path, at })
+    const box = inboxPaths(ctx.dir).mail(plugin)
+    // `false` is also "already in the mailbox": only a line that is not there is a miss.
+    if (!(await appendMail(ctx.io, box, { key: entry.key, path: entry.path, at })) && !mailKeys((await ctx.io.read(box)) ?? '').includes(entry.key)) continue
+    reached.push(plugin)
     await ctx.io.publish({ plugin, key: entry.key, path: entry.path })
   }
-  entry.plugins = [...new Set([...entry.plugins, ...plugins])]
-  delete entry.isUnsorted
+  entry.plugins = [...new Set([...entry.plugins, ...reached])]
+  if (reached.length === plugins.length) {
+    delete entry.isUnsorted
+    return true
+  }
+  ctx.io.debug(`relay: ${ctx.reader.key} ${entry.id}: not every mailbox could be written; the item waits on the unsorted list`)
+  await appendMail(ctx.io, inboxPaths(ctx.dir).mail(UNSORTED), { key: entry.key, path: entry.path, at })
+  // Not done-markable until every plugin got its line: the next sort (resortUnsorted) clears this.
+  entry.isUnsorted = true
+  return false
 }
 
 /**
@@ -347,7 +363,7 @@ export async function resortUnsorted(ctx: Context): Promise<number> {
     const entry: Entry = known ?? { id: item.id, key: line.key, path: line.path, messageId: String(ids.message_id ?? ''), chat, kind: item.kind, at: Date.parse(item.date) || 0, plugins: [] }
     if (known === undefined) ctx.state.entries = trimEntries([...ctx.state.entries, entry], ITEMS_KEEP)
     await guard(ctx)
-    await deliver(ctx, entry, sorted.to)
+    if (!(await deliver(ctx, entry, sorted.to))) continue
     await dropUnsorted(io, ctx.dir, line.key)
     moved += 1
   }
@@ -364,7 +380,7 @@ export async function takeTap(ctx: Context, up: RelayUpdate): Promise<string | u
   if (entry.isUnsorted !== true) return `Already sent to ${entry.plugins.join(', ') || 'a plugin'}.`
   if (!reader.route.plugins.includes(asked.plugin)) return `${asked.plugin} no longer reads this bot.`
   await guard(ctx)
-  await deliver(ctx, entry, [asked.plugin])
+  if (!(await deliver(ctx, entry, [asked.plugin]))) return `${asked.plugin}'s mailbox could not be written; tap again later.`
   await dropUnsorted(io, ctx.dir, entry.key)
   await reader.adapter.clearButtons(io.net, reader.token, up.chat, up.messageId)
   return `Sent to ${asked.plugin}.`
@@ -372,7 +388,7 @@ export async function takeTap(ctx: Context, up: RelayUpdate): Promise<string | u
 
 /** Puts the done reaction on every item each plugin it went to has marked done (by key). Resolves how many. */
 export async function markDone(ctx: Context): Promise<number> {
-  const waiting = ctx.state.entries.filter(one => one.plugins.length > 0 && one.isDone !== true)
+  const waiting = ctx.state.entries.filter(one => one.plugins.length > 0 && one.isUnsorted !== true && one.isDone !== true)
   if (waiting.length === 0) return 0
   const dones = new Map<string, Set<string>>()
   const doneOf = async (plugin: string): Promise<Set<string>> => {
