@@ -28,9 +28,10 @@ Then `/reload-plugins`.
 
 ## Set up a bot (once, about five minutes)
 
-1. In Telegram, open **@BotFather**, send `/newbot`, pick a name and a username ending in `bot`. BotFather answers
-   with a token like `7212345678:AAH3k...`. It is a secret: anyone who has it can send as your bot.
-2. Secret settings such as tokens are not in `/config`. In a terminal run `claude plugin configure relay@plugboard` to see them; to save the token without showing it, run `read -rs T; printf '{"telegramToken":"%s"}' "$T" | claude plugin configure relay@plugboard --values-stdin` (Windows PowerShell 7: `$t = Read-Host "token" -MaskInput; '{"telegramToken":"' + $t + '"}' | claude plugin configure relay@plugboard --values-stdin`), paste the token and press Enter. It is stored in
+**Most important:** a bot token goes in one place only: `/plugin configure relay@plugboard` (the screen "Configure relay"). It is not in `/config`, which hides secrets, and it never goes in the chat. For a bot that only receives what you send it, use the box **Telegram inbox bots**; **Telegram bot token** is the bot that sends you notices. Then run `/relay inbox <plugin>`.
+
+1. **Create the token.** In the Telegram app search for **@BotFather** (the official one, with the blue tick), open it and send `/newbot`. It asks for a display name (any) and a username that must end in `bot` (for example `my_memory_bot`). It answers with a token like `7212345678:AAH3k...`. It is a secret: anyone who has it can send as your bot, so tell no one and never paste it in the chat.
+2. Secret settings such as tokens are not in `/config`. In Claude Code type `/plugin configure relay@plugboard` (the screen "Configure relay"), enter the token in **Telegram bot token** (the bot that sends you notices) or, for a bot that only receives what you send it, in **Telegram inbox bots**, and Save. The box hides what you type. In a terminal, `claude plugin configure relay@plugboard` lists the same options.
    your secure storage, never in a project's files.
 3. In Telegram, open your new bot and send it any message, such as `hi`.
 4. Back in Claude Code, run `/relay setup`. It lists the user ids that wrote to the bot, id and name only:
@@ -146,7 +147,7 @@ token; it reads files.
 
 ### Set it up
 
-1. Make a bot with @BotFather (as in "Set up a bot"), or use one you have. Put its token in `/config`: a bot used
+1. Make a bot with @BotFather (as in "Set up a bot"), or use one you have. Put its token in `/plugin configure relay@plugboard` (not `/config`, which hides secrets): a bot used
    only as an inbox goes in **Telegram inbox bots** (`telegramInboxTokens`); your default or a project bot can be an
    inbox too.
 2. Set **Inbox routes** (`inboxRoutes`) to the bot and the plugins it serves, such as
@@ -267,7 +268,7 @@ relay never deletes an item, and never writes in a plugin's `by/<plugin>/` folde
 
 | Command | What it does |
 |---|---|
-| `/relay inbox [plugin]` | Sets the inbox up in a few questions: which bot (if you have several), which plugin, "is this you?" for your Telegram id. It saves the id and the route, turns the schedule on, and ends with `ready: @bot -> plugin`. Run it again any time: it skips what is known. `/relay inbox new` says how to add another bot (the token is saved from a terminal with `claude plugin configure relay@plugboard --values-stdin`, typed with nothing shown, never in chat). |
+| `/relay inbox [plugin]` | Sets the inbox up in a few questions: which bot (if you have several), which plugin, "is this you?" for your Telegram id. It saves the id and the route, turns the schedule on, and ends with `ready: @bot -> plugin`. Run it again any time: it skips what is known. `/relay inbox new` says how to add another bot (the token goes in `/plugin configure relay@plugboard`, under "Telegram inbox bots", never in chat). |
 | `/relay setup` | Checks the bot and lists the ids that wrote to it (id and name only). |
 | `/relay status` | Each bot (connected or rejected), the owner id, which session reads replies, and the last five messages sent, held and not delivered, with reasons. With an inbox: who reads each inbox bot, items saved today, the last collect run, unsorted items, plugins' asks, each mailbox and how much of it is done, the store's size, and whether the job is on. |
 | `/relay test` | Sends a test message to the owner. |
