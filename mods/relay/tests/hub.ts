@@ -1,4 +1,4 @@
-// A stand-in for mods-hub in relay's tests, with no real hub (docs/MOD_CONTRACT.md section 9).
+// A stand-in for mods-hub in relay's tests, with no real hub (docs/MOD_CONTRACT.md section 10).
 // Adapted from plugboard's shared/testing/hub.ts and Plagemes' claude-mods telegram-bridge tests/mods-hub.ts (MIT).
 // relay is bound to the hub, so it may not vendor the hub's contract (docs/ARCHITECTURE.md section 2): this
 // stand-in reads the contract's types through the engine's own `EngineInterface['mods']`.
