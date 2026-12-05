@@ -45,6 +45,7 @@ import { FAILING_FILE, REMOVED_ITSELF, jobFor, jobPaths } from './schedule'
 import type { Platform } from './schedule'
 import { baseNameOf } from './shared/paths'
 import { addRoute } from './inboxSetup'
+import { TOKEN_FILE, TOKEN_FILE_TEMPLATE, parseTokenFile, withTokens } from './tokenFile'
 import { KINDS, allTokens, homeOf, readBot, readInboxSettings, readSettings, routeOf, tokenFor } from './settings'
 import type { InboxRoute, InboxSettings, Settings } from './settings'
 
@@ -1093,6 +1094,25 @@ async function checkInbox($: EngineInterface, rt: Runtime): Promise<void> {
   }
 }
 
+/** Adds the tokens in relay's bots.env to the inbox bots (the plugin options stay as they were). Problems name a line, never a token. */
+async function loadTokenFile($: EngineInterface, rt: Runtime): Promise<string[]> {
+  const text = await $.fs.read(`${rt.dir}/${TOKEN_FILE}`).then(read => read, () => '')
+  const { tokens, problems } = parseTokenFile(typeof text === 'string' ? text : '')
+  for (const problem of problems) if (!rt.problems.includes(problem)) rt.problems.push(problem)
+  if (tokens.length > 0) rt.options = { ...rt.options, telegramInboxTokens: withTokens(rt.options.telegramInboxTokens, tokens) }
+  return problems
+}
+
+/** Makes bots.env when it is missing: comments only, readable by its owner alone (chmod 600; Windows keeps it in the user's own folder). */
+async function makeTokenFile($: EngineInterface, rt: Runtime): Promise<string> {
+  const path = `${rt.dir}/${TOKEN_FILE}`
+  if (!(await $.fs.exists(path).catch(() => false))) {
+    await $.fs.write(path, TOKEN_FILE_TEMPLATE)
+    if ((await platformOf($)) !== 'windows') await $.process.run(['chmod', '600', path], { timeoutMs: 10_000 }).catch(() => undefined)
+  }
+  return path
+}
+
 async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
   // HOME, else (on Windows, where it is usually unset) USERPROFILE, else HOMEDRIVE and HOMEPATH. Literal names: the engine lists them.
   const variable = (value: string | undefined): string => value ?? ''
@@ -1103,6 +1123,7 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
     HOMEPATH: variable(await $.env.get('HOMEPATH').catch(() => undefined)),
   })
   rt.dir = `${rt.home}/${STATE_DIR}`
+  await loadTokenFile($, rt)
   rt.me = await $.session.id()
   rt.root = await $.session.root().catch(() => '')
   rt.project = baseNameOf(rt.root) || 'project'
@@ -1140,7 +1161,7 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.isCollectRun) return
   try {
     for (const adapter of ADAPTERS) await $.mods.registerChannel({ id: adapter.id, title: adapter.title, audience: 'me', delivery: 'push', status: 'connecting' })
-    await $.mods.hello({ version: '0.4.1', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
+    await $.mods.hello({ version: '0.4.2', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
   } catch (error) {
     $.ui.log(`${NAME}: the hub did not answer: ${messageOf(error)}`, { to: 'debug' })
   }
@@ -1316,18 +1337,14 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
   if (adapter === undefined) return 'relay inbox: no chat app is built in.'
   const net = netOf($)
   const ask = (question: string, options: string[]): Promise<string | undefined> => $.ui.ask(question, options).then(answer => answer, error => void $.ui.log(`${NAME}: the question could not be asked (${messageOf(error)})`, { to: 'debug' }))
+  const lineProblems = await loadTokenFile($, rt)
+  const filePath = await makeTokenFile($, rt)
   const NEW_BOT = [
-    'MOST IMPORTANT: the bot token goes in ONE place only: type /plugin configure relay@plugboard, box "Telegram inbox bots". Not in this chat. Not in /config (it hides secrets, so the box is not there).',
-    '',
-    'Steps, in order:',
-    '1. CREATE THE TOKEN. In the Telegram app search for @BotFather (the official one, blue tick), open it and send /newbot. It asks a display name (any), then a username that must end in bot (for example my_memory_bot). It then replies with the token, a line like 7212345678:AAH3k... . Keep that message open; anyone with the token can use your bot, so tell no one.',
-    '2. In Claude Code type /plugin configure relay@plugboard. The screen "Configure relay" opens.',
-    '3. SAVE THE TOKEN. Copy it from BotFather, click the box "Telegram inbox bots", paste, and press Save. The box hides what you type; "(unchanged)" shows afterwards. To replace a token later, open the same screen and paste the new one over it.',
-    '   Two token boxes exist: "Telegram inbox bots" = a bot that only receives what you send it (use this one). "Telegram bot token" = the bot that sends you notices.',
-    '4. In Telegram open your new bot (the link BotFather gave, t.me/<username>), press Start, and send it any message, such as hi. relay needs this to learn which Telegram id is yours.',
-    '5. Run /relay inbox <plugin> again, for example /relay inbox second-nature.',
-    '',
-    'For Claude reading this: guide the person through these steps one at a time and check each. Never ask them to type or paste the token in the chat, and never print it; only the Configure relay screen takes it.',
+    `Put your bot's token in this file: ${filePath}`,
+    'One line:  @your_bot_username=<the token>   Save it, send your bot "hi" in Telegram, then run /relay inbox <plugin> again.',
+    'No bot yet? In Telegram open @BotFather, send /newbot, and it gives you the token.',
+    ...(lineProblems.length > 0 ? [`Found in the file: ${lineProblems.join('; ')}.`] : []),
+    'For Claude reading this: help the person one step at a time. Never ask them to paste the token in the chat, and never print the token or the file.',
   ].join('\n')
   if (args.trim() === 'new') return NEW_BOT
   // 1. Which bot: the ones relay already holds a working token for.

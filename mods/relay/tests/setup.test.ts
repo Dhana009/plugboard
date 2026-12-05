@@ -3,7 +3,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { addRoute } from '../hooks/inboxSetup'
-import { HOME, INBOX_TOKEN, ON, STRANGER, TOKEN, lead, pass, relay, say, start, world } from './fake'
+import { parseTokenFile, withTokens } from '../hooks/tokenFile'
+import { DIR, HOME, INBOX_TOKEN, ON, STRANGER, TOKEN, lead, pass, relay, say, start, world } from './fake'
 import { fakeHub, plugins } from './hub'
 
 const NO_OWNER = { ...ON, telegramOwnerId: '' } as const
@@ -61,20 +62,56 @@ test('/relay inbox: nobody wrote to the bot yet, or the person says No: nothing 
   expect(seen.configs).toEqual([])
 })
 
-// Guards: a person with no bot is left with an error instead of the next step in words; a token is asked for in the open.
-test('/relay inbox with no token says how to create the bot and the /plugin configure screen for the hidden token, and asks nothing in chat', { plugins, options: { enabled: true } }, async ($, on) => {
+// Guards: a person with no bot is left with an error instead of the next step in words; the file is made private; a token is asked for in the open.
+test('/relay inbox with no token makes bots.env (empty, chmod 600) and says where it is and what to put in it, asking nothing in chat', { plugins, options: { enabled: true } }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await start($)
   const out = await relay($, 'inbox second-nature')
+  expect(out.split('\n')[0]).toContain(`${DIR}/bots.env`)
   expect(out).toContain('@BotFather')
-  expect(out).toContain('/plugin configure relay@plugboard')
-  expect(out).toContain('Telegram inbox bots')
-  expect(out).toContain('Never ask them to type or paste the token in the chat')
-  expect(out.split('\n')[0]).toContain('MOST IMPORTANT')
-  expect(out).toContain('Run /relay inbox <plugin> again')
+  expect(out).toContain('@your_bot_username=<the token>')
+  expect(out).toContain('Never ask them')
+  expect(out.split('\n').length).toBeLessThan(8)
+  expect(seen.files.get(`${DIR}/bots.env`)).toContain('@bot_name=token')
+  expect(seen.files.get(`${DIR}/bots.env`)).not.toMatch(/\d{5,}:/)
+  expect(seen.processes.some(run => run.argv.join(' ') === `chmod 600 ${DIR}/bots.env`)).toBe(true)
   expect(seen.asked).toEqual([])
   expect(seen.configs).toEqual([])
+})
+
+// Guards: a token the person pasted into the file is not found, so setup keeps sending them back; or it leaks into output or logs.
+test('a token in bots.env is used: /relay inbox goes on to the id question and never prints the token', { plugins, options: { enabled: true, telegramOwnerId: '' } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  seen.files.set(`${DIR}/bots.env`, `# my bots\n@default_bot=${TOKEN}\n`)
+  seen.answers.push('Yes')
+  say(seen, { from: STRANGER, text: 'hi bot', name: 'Alex' })
+  await lead($, seen)
+  const out = await relay($, 'inbox second-nature')
+  expect(questionsOf(seen.asked)).toEqual(['Is this you: Alex (555)?'])
+  expect(out.split('\n')[0]).toBe('ready: @default_bot -> second-nature')
+  noToken([out, ...seen.logs.map(log => log.text), JSON.stringify(seen.configs)].join('\n'))
+})
+
+// Guards: a token added to the file after the session started is missed until a restart.
+test('a token added to bots.env after the session started is found by the next /relay inbox', { plugins, options: { enabled: true, telegramOwnerId: '' } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await start($)
+  expect(await relay($, 'inbox second-nature')).toContain("Put your bot's token in this file")
+  seen.files.set(`${DIR}/bots.env`, `@default_bot=${TOKEN}\n`)
+  say(seen, { from: STRANGER, text: 'hi bot', name: 'Alex' })
+  seen.answers.push('Yes')
+  expect((await relay($, 'inbox second-nature')).split('\n')[0]).toBe('ready: @default_bot -> second-nature')
+})
+
+// Guards: a bad line is skipped silently (the person never learns why), or its text (a token) is quoted back.
+test('a bad line in bots.env is named by its number, never quoted; the good lines still work', () => {
+  const found = parseTokenFile(`@a=${TOKEN}\nnot a token ${INBOX_TOKEN.slice(0, 8)}\n\n# note\n${INBOX_TOKEN}\n@a=${TOKEN}\n`)
+  expect(found.tokens).toEqual([TOKEN, INBOX_TOKEN])
+  expect(found.problems).toEqual(['bots.env line 2 is not @bot_name=token (skipped)'])
+  expect(withTokens('x:1, y:2', ['y:2', 'z:3'])).toBe('x:1,y:2,z:3')
 })
 
 // Guards: a plugin is added in the wrong place, twice, or another bot's entry is lost or rewritten.
