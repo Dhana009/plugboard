@@ -2,7 +2,9 @@
 // Linux, a Task Scheduler task on Windows, each named plugboard-relay-collect (docs/design/relay-inbox-v1.md, "Who
 // collects"). The idea of a timer job that runs the collector every few minutes is second-nature's (its launchd
 // collector, plugin/shares/launchd), DJ's own plugin; this file only builds the job's text and the commands, with
-// no file or process of its own (register.tsx writes and runs them).
+// no file or process of its own (register.tsx writes and runs them). The job runs a small script of relay's (the cost
+// guard) that never lets its text reach the model: it checks relay is installed and enabled before each run, and
+// checks each run's result, and in either case removes its own job instead.
 import { COLLECT_ENV, JOB_NAME } from './constants'
 
 export type Platform = 'macos' | 'linux' | 'windows'
@@ -29,6 +31,8 @@ export type JobInput = {
   path: string
   /** The user's numeric id (macOS launchctl's `gui/<uid>`). */
   uid?: string
+  /** CLAUDE_CONFIG_DIR, when the session has one: the job's `claude` must see the same plugins and settings. */
+  configDir?: string
 }
 
 /**
@@ -36,22 +40,69 @@ export type JobInput = {
  * removed, or its command not registered, `claude -p` sends this text to the model every run, so `/relay schedule off`
  * must come before removing relay (README, "Who reads a bot"). `--max-budget-usd` caps what one such run can spend.
  */
-export const COMMAND_ARGS = ['-p', '--no-session-persistence', '--max-budget-usd', '0.05', '/relay collect'] as const
+export const COMMAND_ARGS = ['-p', '--no-session-persistence', '--max-budget-usd', '0.05', '--output-format', 'json', '/relay collect'] as const
+
+/** The line the guard writes to log/collect-errors.txt ends with this; /relay status looks for it. */
+export const REMOVED_ITSELF = 'the job removed itself (run /relay schedule on to start it again)'
 
 const xml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 /** A systemd value: quoted, with `%` (its specifiers) and `\\` and `"` escaped. */
 const unit = (text: string): string => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%')}"`
 const winPath = (path: string): string => path.replace(/\//g, '\\')
+/** A value in a POSIX shell script, single-quoted. */
+const sh = (text: string): string => `'${text.replace(/'/g, `'\\''`)}'`
 
-/** Where each system keeps the job's file. */
+/**
+ * Whether relay is installed and enabled, from `claude plugin list --json` (pretty-printed, one field a line): an entry
+ * whose id starts with `relay@`, enabled, and not scoped to one project (the job runs in relay's own folder).
+ */
+const RELAY_ON_AWK = [
+  'function done() { if (isRelay && isOn && !isProject) found = 1 }',
+  '/"id": *"/ { done(); isRelay = ($0 ~ /"id": *"relay@/); isOn = 0; isProject = 0; next }',
+  'isRelay && /"scope": *"project"/ { isProject = 1 }',
+  'isRelay && /"enabled": *true/ { isOn = 1 }',
+  'END { done(); exit found ? 0 : 1 }',
+].join('\n')
+
+/** The cost guard for macOS and Linux: `remove` holds the commands that take this job out. */
+function guardScript(input: JobInput, remove: readonly string[]): string {
+  return [
+    '#!/bin/sh',
+    '# plugboard relay: the scheduled collect, written by /relay schedule on (/relay schedule off removes it).',
+    '# It never lets its text reach the model as a prompt: when relay is not installed and enabled, or a run reached the',
+    '# model, cost money or gave no result, it writes why to log/collect-errors.txt and removes its own job.',
+    `CLAUDE=${sh(input.claude)}`,
+    `DIR=${sh(input.dir)}`,
+    'LOG="$DIR/log/collect-errors.txt"',
+    `${COLLECT_ENV}=1`,
+    `export ${COLLECT_ENV}`,
+    'cd "$DIR" || exit 1',
+    '# The log folder first: the run below appends its errors there, and a redirect to a missing folder skips the run.',
+    'mkdir -p "$DIR/log"',
+    'remove() {',
+    `  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $1; ${REMOVED_ITSELF}" >> "$LOG"`,
+    ...remove.map(line => `  ${line}`),
+    '  exit 0',
+    '}',
+    `"$CLAUDE" plugin list --json 2>/dev/null | awk '${RELAY_ON_AWK}' || remove "relay is not installed and enabled"`,
+    `OUT=$("$CLAUDE" ${COMMAND_ARGS.map(arg => sh(arg)).join(' ')} 2>>"$LOG")`,
+    'case "$OUT" in *\'"local_command"\'*) ;; *) remove "the run gave no local command result (relay did not answer it)" ;; esac',
+    'printf \'%s\' "$OUT" | grep -q \'"num_turns": *0[,}]\' || remove "the run reached the model (num_turns above 0)"',
+    'printf \'%s\' "$OUT" | grep -q \'"total_cost_usd": *0[,}]\' || remove "the run cost money (total_cost_usd above 0)"',
+    'exit 0',
+    '',
+  ].join('\n')
+}
+
+/** Where each system keeps the job's files: the OS's own first, then the guard script in relay's folder. */
 export function jobPaths(platform: Platform, home: string, dir: string): string[] {
-  if (platform === 'macos') return [`${home}/Library/LaunchAgents/${JOB_NAME}.plist`]
-  if (platform === 'linux') return [`${home}/.config/systemd/user/${JOB_NAME}.service`, `${home}/.config/systemd/user/${JOB_NAME}.timer`]
-  return [`${dir}/${JOB_NAME}.cmd`, `${dir}/${JOB_NAME}.vbs`]
+  if (platform === 'macos') return [`${home}/Library/LaunchAgents/${JOB_NAME}.plist`, `${dir}/${JOB_NAME}.sh`]
+  if (platform === 'linux') return [`${home}/.config/systemd/user/${JOB_NAME}.service`, `${home}/.config/systemd/user/${JOB_NAME}.timer`, `${dir}/${JOB_NAME}.sh`]
+  return [`${dir}/${JOB_NAME}.vbs`, `${dir}/${JOB_NAME}.cmd`]
 }
 
 export function jobFor(input: JobInput): Job {
-  const [first, second] = jobPaths(input.platform, input.home, input.dir)
+  const [first, second, third] = jobPaths(input.platform, input.home, input.dir)
   const seconds = Math.max(1, Math.round(input.minutes)) * 60
   const errors = `${input.dir}/log/collect-errors.txt`
   if (input.platform === 'macos') {
@@ -64,12 +115,13 @@ export function jobFor(input: JobInput): Job {
       `  <key>Label</key><string>${JOB_NAME}</string>`,
       '  <key>ProgramArguments</key>',
       '  <array>',
-      ...[input.claude, ...COMMAND_ARGS].map(arg => `    <string>${xml(arg)}</string>`),
+      ...['/bin/sh', second ?? ''].map(arg => `    <string>${xml(arg)}</string>`),
       '  </array>',
       '  <key>EnvironmentVariables</key>',
       '  <dict>',
       `    <key>${COLLECT_ENV}</key><string>1</string>`,
       `    <key>PATH</key><string>${xml(input.path)}</string>`,
+      ...(input.configDir === undefined || input.configDir === '' ? [] : [`    <key>CLAUDE_CONFIG_DIR</key><string>${xml(input.configDir)}</string>`]),
       '  </dict>',
       `  <key>WorkingDirectory</key><string>${xml(input.dir)}</string>`,
       `  <key>StartInterval</key><integer>${seconds}</integer>`,
@@ -81,8 +133,10 @@ export function jobFor(input: JobInput): Job {
       '',
     ].join('\n')
     const domain = `gui/${input.uid ?? ''}`
+    // The plist goes first: bootout ends this very script, so it comes last.
+    const script = guardScript(input, [`rm -f ${sh(plist)}`, `launchctl bootout "gui/$(id -u)/${JOB_NAME}" 2>/dev/null`])
     return {
-      files: [{ path: plist, text }],
+      files: [{ path: plist, text }, { path: second ?? '', text: script }],
       on: [['launchctl', 'bootout', `${domain}/${JOB_NAME}`], ['launchctl', 'bootstrap', domain, plist]],
       off: [['launchctl', 'bootout', `${domain}/${JOB_NAME}`]],
     }
@@ -96,8 +150,9 @@ export function jobFor(input: JobInput): Job {
       'Type=oneshot',
       `Environment=${COLLECT_ENV}=1`,
       `Environment=${unit(`PATH=${input.path}`)}`,
+      ...(input.configDir === undefined || input.configDir === '' ? [] : [`Environment=${unit(`CLAUDE_CONFIG_DIR=${input.configDir}`)}`]),
       `WorkingDirectory=${unit(input.dir)}`,
-      `ExecStart=${[input.claude, ...COMMAND_ARGS].map(unit).join(' ')}`,
+      `ExecStart=${['/bin/sh', third ?? ''].map(unit).join(' ')}`,
       'StandardOutput=null',
       `StandardError=append:${errors.replace(/%/g, '%%')}`,
       '',
@@ -114,21 +169,50 @@ export function jobFor(input: JobInput): Job {
       'WantedBy=timers.target',
       '',
     ].join('\n')
+    const script = guardScript(input, [
+      `systemctl --user disable --now ${JOB_NAME}.timer 2>/dev/null`,
+      `rm -f ${sh(first ?? '')} ${sh(second ?? '')}`,
+      'systemctl --user daemon-reload 2>/dev/null',
+    ])
     return {
-      files: [{ path: first ?? '', text: service }, { path: second ?? '', text: timer }],
+      files: [{ path: first ?? '', text: service }, { path: second ?? '', text: timer }, { path: third ?? '', text: script }],
       on: [['systemctl', '--user', 'daemon-reload'], ['systemctl', '--user', 'enable', '--now', `${JOB_NAME}.timer`]],
       off: [['systemctl', '--user', 'disable', '--now', `${JOB_NAME}.timer`], ['systemctl', '--user', 'daemon-reload']],
     }
   }
   // Task Scheduler opens a console window for a .cmd every run; wscript (a windowless host) starts it hidden instead,
-  // through a two-line .vbs whose Run asks for window style 0 (hidden). Checked as text only, not on a real Windows machine.
-  const script = first ?? ''
-  const hidden = second ?? ''
+  // through a two-line .vbs whose Run asks for window style 0 (hidden). The .cmd is the cost guard; PowerShell (part of
+  // Windows) reads the two JSON answers. Checked as text only, not on a real Windows machine.
+  const hidden = first ?? ''
+  const script = second ?? ''
+  const configDir = input.configDir === undefined || input.configDir === '' ? [] : [`set "CLAUDE_CONFIG_DIR=${winPath(input.configDir)}"`]
+  const claude = `"${winPath(input.claude)}"`
+  const check = (test: string): string => `powershell -NoProfile -NonInteractive -Command "$j = Get-Content -Raw -LiteralPath $env:OUT | ConvertFrom-Json; if (${test}) { exit 0 } else { exit 1 }"`
   const text = [
     '@echo off',
+    'rem plugboard relay: the scheduled collect, written by /relay schedule on (/relay schedule off removes it).',
+    'rem It never lets its text reach the model as a prompt: when relay is not installed and enabled, or a run reached',
+    'rem the model, cost money or gave no result, it writes why to log\\collect-errors.txt and removes its own task.',
+    'setlocal',
     `set ${COLLECT_ENV}=1`,
+    ...configDir,
     `cd /d "${winPath(input.dir)}"`,
-    `"${winPath(input.claude)}" ${COMMAND_ARGS.map(arg => `"${arg}"`).join(' ')} >NUL 2>>"${winPath(errors)}"`,
+    `set "OUT=%TEMP%\\${JOB_NAME}-%RANDOM%.json"`,
+    `${claude} plugin list --json > "%OUT%" 2>nul`,
+    check("$j | Where-Object { $_.id -like 'relay@*' -and $_.enabled -and $_.scope -ne 'project' }"),
+    'if errorlevel 1 (call :remove "relay is not installed and enabled" & goto :end)',
+    `${claude} ${COMMAND_ARGS.map(arg => `"${arg}"`).join(' ')} > "%OUT%" 2>>"${winPath(errors)}"`,
+    check('$j -and $j.num_turns -eq 0 -and $j.total_cost_usd -eq 0 -and $j.local_command'),
+    'if errorlevel 1 call :remove "the run reached the model, cost money or gave no result"',
+    ':end',
+    'del "%OUT%" 2>nul',
+    'exit /b 0',
+    ':remove',
+    `if not exist "${winPath(input.dir)}\\log" mkdir "${winPath(input.dir)}\\log"`,
+    `>>"${winPath(errors)}" echo %DATE% %TIME% %~1; ${REMOVED_ITSELF}`,
+    `schtasks /Delete /F /TN ${JOB_NAME} >nul 2>&1`,
+    `del "${winPath(hidden)}" 2>nul`,
+    'exit /b 0',
     '',
   ].join('\r\n')
   const vbs = [
@@ -137,7 +221,7 @@ export function jobFor(input: JobInput): Job {
     '',
   ].join('\r\n')
   return {
-    files: [{ path: script, text }, { path: hidden, text: vbs }],
+    files: [{ path: hidden, text: vbs }, { path: script, text }],
     on: [['schtasks', '/Create', '/F', '/TN', JOB_NAME, '/SC', 'MINUTE', '/MO', String(seconds / 60), '/TR', `wscript.exe //B //Nologo "${winPath(hidden)}"`]],
     off: [['schtasks', '/Delete', '/F', '/TN', JOB_NAME]],
   }

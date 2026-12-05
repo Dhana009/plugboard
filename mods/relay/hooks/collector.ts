@@ -166,25 +166,36 @@ async function download(ctx: Context, media: RelayMedia, folder: string, name: s
   return { ok: false, isFinal: false, reason: reason !== '' ? reason : curled.reason }
 }
 
-/** Where a mailbox line goes in or out, safely beside another bot's reader writing the same mailbox. */
-async function changeLines(io: Io, path: string, change: (text: string) => string | undefined): Promise<boolean> {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const version = await io.version(path)
-    const text = version === 0 ? '' : ((await io.read(path)) ?? '')
-    const next = change(text)
-    if (next === undefined) return false
-    if (await io.writeAt(path, next, version)) return true
+/**
+ * Changes a mailbox safely beside another bot's reader writing the same one: `changed`, `same` (nothing to change)
+ * or `failed` (it could not be read or written; never guessed as empty).
+ */
+async function changeLines(io: Io, path: string, change: (text: string) => string | undefined): Promise<'changed' | 'same' | 'failed'> {
+  try {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const version = await io.version(path)
+      const text = version === 0 ? '' : await io.read(path)
+      if (text === undefined) break
+      const next = change(text)
+      if (next === undefined) return 'same'
+      if (await io.writeAt(path, next, version)) return 'changed'
+    }
+  } catch {
+    // A file that cannot be read or written: the caller tries again later.
   }
-  io.debug(`relay: could not change ${baseOf(path)}: another writer kept it busy`)
-  return false
+  io.debug(`relay: could not change ${baseOf(path)}`)
+  return 'failed'
 }
 
-/** Adds a line to a mailbox unless the item is in it already. */
-export const appendMail = (io: Io, path: string, line: RelayMail): Promise<boolean> =>
-  changeLines(io, path, text => (mailKeys(text).includes(line.key) ? undefined : `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${JSON.stringify(line)}\n`))
+/** Adds a line to a mailbox unless the item is in it already (idempotent by key): `written`, `there` or `failed`. */
+export async function appendMail(io: Io, path: string, line: RelayMail): Promise<'written' | 'there' | 'failed'> {
+  const done = await changeLines(io, path, text => (mailKeys(text).includes(line.key) ? undefined : `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${JSON.stringify(line)}\n`))
+  return done === 'changed' ? 'written' : done === 'same' ? 'there' : 'failed'
+}
 
 /** Takes an item off the unsorted list (the only mailbox relay ever takes a line from). */
-const dropUnsorted = (io: Io, dir: string, key: string): Promise<boolean> =>
+// A miss leaves the line; the next resort finds the item already in its mailboxes (no second line) and drops it then.
+const dropUnsorted = (io: Io, dir: string, key: string): Promise<'changed' | 'same' | 'failed'> =>
   changeLines(io, inboxPaths(dir).mail(UNSORTED), text =>
     mailKeys(text).includes(key) ? text.split('\n').filter(line => line.trim() !== '' && !mailKeys(line).includes(key)).map(line => `${line}\n`).join('') : undefined,
   )
@@ -313,30 +324,36 @@ async function sortNew(ctx: Context, entry: Entry, up: RelayUpdate): Promise<Sor
 }
 
 /**
- * One line per plugin in its mailbox, and `x.relay.item` in an open session. A line that could not be written is not
- * counted as delivered: the item goes on the unsorted list, so the next collect sorts it again. Resolves whether
- * every plugin got its line.
+ * Sorts an item to plugins: adds them to its full list, and writes each one's mailbox line (and `x.relay.item` in an
+ * open session). A line that could not be written stays on the item's `missing` list, tried again at every beat and
+ * collect (appendMail adds no second line); the item is not done until nothing is missing.
  */
-async function deliver(ctx: Context, entry: Entry, plugins: readonly string[]): Promise<boolean> {
+async function deliver(ctx: Context, entry: Entry, plugins: readonly string[]): Promise<void> {
   const at = await ctx.io.now()
-  const reached: string[] = []
+  entry.plugins = [...new Set([...entry.plugins, ...plugins])]
+  const missing = new Set([...(entry.missing ?? []), ...plugins])
   for (const plugin of plugins) {
-    const box = inboxPaths(ctx.dir).mail(plugin)
-    // `false` is also "already in the mailbox": only a line that is not there is a miss.
-    if (!(await appendMail(ctx.io, box, { key: entry.key, path: entry.path, at })) && !mailKeys((await ctx.io.read(box)) ?? '').includes(entry.key)) continue
-    reached.push(plugin)
-    await ctx.io.publish({ plugin, key: entry.key, path: entry.path })
+    const wrote = await appendMail(ctx.io, inboxPaths(ctx.dir).mail(plugin), { key: entry.key, path: entry.path, at })
+    if (wrote === 'failed') continue
+    missing.delete(plugin)
+    if (wrote === 'written') await ctx.io.publish({ plugin, key: entry.key, path: entry.path })
   }
-  entry.plugins = [...new Set([...entry.plugins, ...reached])]
-  if (reached.length === plugins.length) {
-    delete entry.isUnsorted
-    return true
+  if (missing.size > 0) {
+    entry.missing = [...missing]
+    ctx.io.debug(`relay: ${ctx.reader.key} ${entry.id}: ${entry.missing.join(', ')}: mailbox not written yet; tried again at the next beat`)
+  } else delete entry.missing
+  delete entry.isUnsorted
+}
+
+/** Writes the mailbox lines an earlier sort could not (only those). Resolves how many items are now complete. */
+export async function retryMissing(ctx: Context): Promise<number> {
+  let complete = 0
+  for (const entry of ctx.state.entries.filter(one => (one.missing ?? []).length > 0)) {
+    await guard(ctx)
+    await deliver(ctx, entry, entry.missing ?? [])
+    if (entry.missing === undefined) complete += 1
   }
-  ctx.io.debug(`relay: ${ctx.reader.key} ${entry.id}: not every mailbox could be written; the item waits on the unsorted list`)
-  await appendMail(ctx.io, inboxPaths(ctx.dir).mail(UNSORTED), { key: entry.key, path: entry.path, at })
-  // Not done-markable until every plugin got its line: the next sort (resortUnsorted) clears this.
-  entry.isUnsorted = true
-  return false
+  return complete
 }
 
 /**
@@ -363,7 +380,7 @@ export async function resortUnsorted(ctx: Context): Promise<number> {
     const entry: Entry = known ?? { id: item.id, key: line.key, path: line.path, messageId: String(ids.message_id ?? ''), chat, kind: item.kind, at: Date.parse(item.date) || 0, plugins: [] }
     if (known === undefined) ctx.state.entries = trimEntries([...ctx.state.entries, entry], ITEMS_KEEP)
     await guard(ctx)
-    if (!(await deliver(ctx, entry, sorted.to))) continue
+    await deliver(ctx, entry, sorted.to)
     await dropUnsorted(io, ctx.dir, line.key)
     moved += 1
   }
@@ -380,7 +397,7 @@ export async function takeTap(ctx: Context, up: RelayUpdate): Promise<string | u
   if (entry.isUnsorted !== true) return `Already sent to ${entry.plugins.join(', ') || 'a plugin'}.`
   if (!reader.route.plugins.includes(asked.plugin)) return `${asked.plugin} no longer reads this bot.`
   await guard(ctx)
-  if (!(await deliver(ctx, entry, [asked.plugin]))) return `${asked.plugin}'s mailbox could not be written; tap again later.`
+  await deliver(ctx, entry, [asked.plugin])
   await dropUnsorted(io, ctx.dir, entry.key)
   await reader.adapter.clearButtons(io.net, reader.token, up.chat, up.messageId)
   return `Sent to ${asked.plugin}.`
@@ -388,7 +405,8 @@ export async function takeTap(ctx: Context, up: RelayUpdate): Promise<string | u
 
 /** Puts the done reaction on every item each plugin it went to has marked done (by key). Resolves how many. */
 export async function markDone(ctx: Context): Promise<number> {
-  const waiting = ctx.state.entries.filter(one => one.plugins.length > 0 && one.isUnsorted !== true && one.isDone !== true)
+  // Done only when every mailbox line is written and every plugin on the full list marked it.
+  const waiting = ctx.state.entries.filter(one => one.plugins.length > 0 && one.isUnsorted !== true && (one.missing ?? []).length === 0 && one.isDone !== true)
   if (waiting.length === 0) return 0
   const dones = new Map<string, Set<string>>()
   const doneOf = async (plugin: string): Promise<Set<string>> => {

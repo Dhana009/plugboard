@@ -28,8 +28,10 @@ export type Entry = {
   kind: ItemKind
   /** When the owner sent it, ms. */
   at: number
-  /** The plugins it was sorted to; empty while it waits unsorted. */
+  /** Every plugin it was sorted to; empty while it waits unsorted. */
   plugins: string[]
+  /** Those of `plugins` whose mailbox line could not be written yet: tried again at every beat and collect. */
+  missing?: string[]
   isUnsorted?: boolean
   /** Every plugin it went to has marked it done (and the done reaction was put on). */
   isDone?: boolean
@@ -49,7 +51,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 export function parseItemsState(value: unknown): ItemsState {
   const raw = isRecord(value) ? value : {}
   const entries = (Array.isArray(raw.entries) ? raw.entries : []).filter(isRecord).filter(one => typeof one.id === 'string' && typeof one.key === 'string' && typeof one.path === 'string') as unknown as Entry[]
-  return { entries: entries.map(one => ({ ...one, plugins: Array.isArray(one.plugins) ? one.plugins.map(String) : [] })) }
+  return {
+    entries: entries.map(one => ({
+      ...one,
+      plugins: Array.isArray(one.plugins) ? one.plugins.map(String) : [],
+      ...(Array.isArray(one.missing) && one.missing.length > 0 ? { missing: one.missing.map(String) } : { missing: undefined }),
+    })),
+  }
 }
 
 export function parsePending(value: unknown): Pending[] {

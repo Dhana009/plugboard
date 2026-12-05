@@ -10,7 +10,7 @@ import { extensionOf, fileNameOf, fromBase64, joinBase64, leadingTags, routeTags
 import { leaseAction, parseLease } from '../hooks/lease'
 import { homeOf, readInboxSettings } from '../hooks/settings'
 import { jobFor } from '../hooks/schedule'
-import { ALL, DIR, HOME, INBOX_TOKEN, ME, ON, OTHER, OWNER, ROOT, STRANGER, TOKEN, lead, otherSession, pass, relay, say, sentTo, share, tap, world } from './fake'
+import { ALL, DIR, HOME, INBOX_TOKEN, ME, ON, OTHER, OWNER, ROOT, STRANGER, TOKEN, lead, otherSession, pass, relay, say, sentTo, share, start, tap, world } from './fake'
 import type { World } from './fake'
 import { fakeHub, hubNotify, plugins } from './hub'
 
@@ -107,13 +107,13 @@ test('a document named ..\\CON:x.exe is saved as document.bin inside its folder;
 })
 
 // Guards: a voice note giving a link's reason is not tied to it, or a late one is tied to a link it has nothing to do with.
-test('a voice note within inboxAboutMinutes of a link belongs with it (about); one after 11 minutes does not', { plugins, options: ONE }, async ($, on) => {
+test('a voice note exactly inboxAboutMinutes (10:00) after a link belongs with it (about); one at 10:01 does not', { plugins, options: ONE }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   const start = seen.clock.now() - 30 * MIN
   share(seen, { text: 'https://c.example/read-later', at: start })
-  share(seen, { media: { field: 'voice' }, at: start + 9 * MIN })
-  share(seen, { media: { field: 'voice' }, at: start + 11 * MIN })
+  share(seen, { media: { field: 'voice' }, at: start + 10 * MIN })
+  share(seen, { media: { field: 'voice' }, at: start + 10 * MIN + 1_000 })
   await lead($, seen)
   await pass(seen, 2_000)
   const [link, near, late] = itemsOf(seen)
@@ -540,34 +540,61 @@ test('/relay status shows each inbox bot, unsorted items, asks waiting, mailboxe
   expect(hub.notified.map(notice => notice.title)).toEqual(['ci-watch asks to read a bot'])
 })
 
-// Guards: the scheduled job runs the wrong command, without RELAY_COLLECT, or is installed differently per system.
-test('/relay schedule on writes the OS job for the system and installs it; off takes it out', { plugins, options: { ...ONE, inboxCollectMinutes: 7 } }, async ($, on) => {
-  const seen = world(on)
+// Guards: the scheduled job runs the wrong command, without RELAY_COLLECT, or keeps sending its text to the model as a
+// prompt once relay is gone (the cost guard), or is installed differently per system.
+test('/relay schedule on writes the OS job and its cost guard and installs it; off takes it out', { plugins, options: { ...ONE, inboxCollectMinutes: 7 } }, async ($, on) => {
+  const seen = world(on, { env: { CLAUDE_CONFIG_DIR: '/home/me/.claude-work' } })
   fakeHub(on)
   await lead($, seen)
   const plist = `${HOME}/Library/LaunchAgents/plugboard-relay-collect.plist`
+  const guard = `${DIR}/plugboard-relay-collect.sh`
   expect(await relay($, 'schedule on')).toContain('relay schedule: on.')
   const text = seen.files.get(plist) ?? ''
-  expect(text).toContain('<string>/usr/local/bin/claude</string>\n    <string>-p</string>\n    <string>--no-session-persistence</string>\n    <string>--max-budget-usd</string>\n    <string>0.05</string>\n    <string>/relay collect</string>')
+  expect(text).toContain(`<string>/bin/sh</string>\n    <string>${guard}</string>`)
   expect(text).toContain('<key>RELAY_COLLECT</key><string>1</string>')
+  expect(text).toContain('<key>CLAUDE_CONFIG_DIR</key><string>/home/me/.claude-work</string>')
   expect(text).toContain('<key>StartInterval</key><integer>420</integer>')
+  const script = seen.files.get(guard) ?? ''
+  // (a) relay installed and enabled, else the job removes itself before any claude -p; (b) the run, capped and as JSON;
+  // (c) a run that reached the model, cost money or gave no local command result removes the job too.
+  expect(script).toContain(`"$CLAUDE" plugin list --json 2>/dev/null | awk '`)
+  expect(script).toContain('/"id": *"/ { done(); isRelay = ($0 ~ /"id": *"relay@/)')
+  expect(script).toContain("|| remove \"relay is not installed and enabled\"")
+  expect(script.indexOf('plugin list')).toBeLessThan(script.indexOf("'-p'"))
+  expect(script).toContain(`OUT=$("$CLAUDE" '-p' '--no-session-persistence' '--max-budget-usd' '0.05' '--output-format' 'json' '/relay collect' 2>>"$LOG")`)
+  expect(script).toContain('*\'"local_command"\'*) ;; *) remove')
+  expect(script).toContain('grep -q \'"num_turns": *0[,}]\' || remove')
+  expect(script).toContain('grep -q \'"total_cost_usd": *0[,}]\' || remove')
+  expect(script).toContain(`  rm -f '${plist}'\n  launchctl bootout "gui/$(id -u)/plugboard-relay-collect" 2>/dev/null\n  exit 0`)
   expect(seen.processes.filter(one => one.argv[0] === 'launchctl').map(one => one.argv.join(' '))).toEqual(['launchctl bootout gui/501/plugboard-relay-collect', `launchctl bootstrap gui/501 ${plist}`])
   expect(await relay($, 'status')).toContain('Scheduled collect: on, every 7 min')
+  // The guard took its job out: status says so, with why.
+  seen.files.delete(plist)
+  seen.files.set(`${DIR}/log/collect-errors.txt`, '2026-12-04T12:00:00Z relay is not installed and enabled; the job removed itself (run /relay schedule on to start it again)\n')
+  expect(await relay($, 'status')).toContain('Scheduled collect: off (it removed itself: 2026-12-04T12:00:00Z relay is not installed and enabled;')
   expect(await relay($, 'schedule off')).toContain('relay schedule: off.')
-  expect(seen.files.has(plist)).toBe(false)
+  expect([seen.files.has(plist), seen.files.has(guard)]).toEqual([false, false])
 
   const linux = jobFor({ platform: 'linux', claude: '/opt/claude 1/claude', home: HOME, dir: DIR, minutes: 5, path: '/usr/bin' })
-  expect(linux.files.map(one => one.path)).toEqual([`${HOME}/.config/systemd/user/plugboard-relay-collect.service`, `${HOME}/.config/systemd/user/plugboard-relay-collect.timer`])
-  expect(linux.files[0]?.text).toContain('ExecStart="/opt/claude 1/claude" "-p" "--no-session-persistence" "--max-budget-usd" "0.05" "/relay collect"')
+  expect(linux.files.map(one => one.path)).toEqual([`${HOME}/.config/systemd/user/plugboard-relay-collect.service`, `${HOME}/.config/systemd/user/plugboard-relay-collect.timer`, guard])
+  expect(linux.files[0]?.text).toContain(`ExecStart="/bin/sh" "${guard}"`)
   expect(linux.files[0]?.text).toContain('Environment=RELAY_COLLECT=1')
   expect(linux.files[1]?.text).toContain('OnUnitActiveSec=300s')
+  expect(linux.files[2]?.text).toContain("CLAUDE='/opt/claude 1/claude'")
+  expect(linux.files[2]?.text).toContain('  systemctl --user disable --now plugboard-relay-collect.timer 2>/dev/null\n  rm -f')
   expect(linux.on.at(-1)).toEqual(['systemctl', '--user', 'enable', '--now', 'plugboard-relay-collect.timer'])
-  const windows = jobFor({ platform: 'windows', claude: 'C:/Users/me/claude.exe', home: HOME, dir: 'C:/Users/me/.claude/plugboard/relay', minutes: 5, path: '' })
-  expect(windows.files[0]?.text).toContain('set RELAY_COLLECT=1\r\n')
-  expect(windows.files[0]?.text).toContain('"C:\\Users\\me\\claude.exe" "-p" "--no-session-persistence" "--max-budget-usd" "0.05" "/relay collect"')
+  const windows = jobFor({ platform: 'windows', claude: 'C:/Users/me/claude.cmd', home: HOME, dir: 'C:/Users/me/.claude/plugboard/relay', minutes: 5, path: '' })
+  const cmd = windows.files[1]?.text ?? ''
+  expect(cmd).toContain('set RELAY_COLLECT=1\r\n')
+  expect(cmd).toContain('"C:\\Users\\me\\claude.cmd" plugin list --json > "%OUT%" 2>nul\r\npowershell -NoProfile -NonInteractive -Command')
+  expect(cmd).toContain("$_.id -like 'relay@*' -and $_.enabled -and $_.scope -ne 'project'")
+  expect(cmd).toContain('if errorlevel 1 (call :remove "relay is not installed and enabled" & goto :end)')
+  expect(cmd).toContain('"C:\\Users\\me\\claude.cmd" "-p" "--no-session-persistence" "--max-budget-usd" "0.05" "--output-format" "json" "/relay collect"')
+  expect(cmd).toContain('$j -and $j.num_turns -eq 0 -and $j.total_cost_usd -eq 0 -and $j.local_command')
+  expect(cmd).toContain('schtasks /Delete /F /TN plugboard-relay-collect >nul 2>&1')
   // Started hidden: Task Scheduler runs wscript (no console window) on a .vbs that runs the .cmd with window style 0.
-  expect(windows.files[1]?.path).toBe('C:/Users/me/.claude/plugboard/relay/plugboard-relay-collect.vbs')
-  expect(windows.files[1]?.text).toContain('CreateObject("WScript.Shell").Run """C:\\Users\\me\\.claude\\plugboard\\relay\\plugboard-relay-collect.cmd""", 0, True')
+  expect(windows.files[0]?.path).toBe('C:/Users/me/.claude/plugboard/relay/plugboard-relay-collect.vbs')
+  expect(windows.files[0]?.text).toContain('CreateObject("WScript.Shell").Run """C:\\Users\\me\\.claude\\plugboard\\relay\\plugboard-relay-collect.cmd""", 0, True')
   expect(windows.on[0]).toEqual(['schtasks', '/Create', '/F', '/TN', 'plugboard-relay-collect', '/SC', 'MINUTE', '/MO', '5', '/TR', 'wscript.exe //B //Nologo "C:\\Users\\me\\.claude\\plugboard\\relay\\plugboard-relay-collect.vbs"'])
 })
 
@@ -586,6 +613,102 @@ test('the home folder is HOME, else USERPROFILE, else HOMEDRIVE and HOMEPATH: a 
   // The test runs on a Mac or Linux host, whose engine reads "C:/…" as a relative path: what counts is the folder relay asked for.
   expect(item).toContain(`C:/Users/dana/.claude/plugboard/relay/items/${BOT}/`)
   expect([...seen.files.keys()].filter(path => !path.includes('C:/Users/dana/.claude/plugboard/relay/'))).toEqual([])
+})
+
+// ── Fixes from the review ────────────────────────────────────────────────────────────────────────────
+
+const STATE = `${DIR}/items-${BOT}.json`
+
+// Guards: with no owner id, an inbox bot is read and every message dropped and confirmed (lost), or polled in a tight loop.
+test('an inbox bot with no owner id is not read at all (no lease, no poll for a minute); /relay setup still finds who wrote', { plugins, options: { ...ON, telegramOwnerId: '', inboxRoutes: '@default_bot=second-nature' } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  say(seen, { from: STRANGER, text: 'hi bot', name: 'Alex' })
+  await start($)
+  await pass(seen, 60_000, 1_000)
+  expect(updatesCalls(seen)).toEqual([])
+  expect(seen.files.has(LEASE)).toBe(false)
+  expect(await relay($, 'status')).toContain(`@default_bot (${BOT}) → second-nature: waits for the owner id (telegramOwnerId; run /relay setup)`)
+  expect(await relay($, 'setup')).toContain('555 — Alex')
+  // setup's own look: no offset, no wait, so it confirms nothing.
+  expect(updatesCalls(seen).map(call => [call.body.offset, call.body.timeout])).toEqual([[undefined, 0]])
+  expect(itemsOf(seen)).toEqual([])
+})
+
+// Guards: a reader file that cannot be read is taken as empty and overwritten, losing what relay knew, or a message is passed.
+test('a reader file that cannot be read stops the bot until it can, is never overwritten, and no message is lost', { plugins, options: ONE }, async ($, on) => {
+  const kept = JSON.stringify({ entries: [], note: 'keep me' })
+  const seen = world(on, { files: { [STATE]: kept } })
+  fakeHub(on)
+  seen.unreadable.add(STATE)
+  await lead($, seen)
+  share(seen, { text: 'waits for the disk' })
+  await pass(seen, 5_000)
+  expect(itemsOf(seen)).toEqual([])
+  expect(seen.files.get(STATE)).toBe(kept)
+  seen.unreadable.delete(STATE)
+  await pass(seen, 120_000, 1_000)
+  expect(itemsOf(seen).map(item => item.text)).toEqual(['waits for the disk'])
+})
+
+// Guards: one damaged reader file (a cut-off write) stops the bot being read for good, or is thrown away unseen.
+test('a damaged reader file is kept aside as .damaged-<time>, shown in /relay status, and the bot goes on from empty', { plugins, options: ONE }, async ($, on) => {
+  const damaged = '{"entries": ['
+  const seen = world(on, { files: { [STATE]: damaged } })
+  fakeHub(on)
+  await lead($, seen)
+  share(seen, { text: 'after the damage' })
+  await pass(seen, 3_000)
+  expect(itemsOf(seen).map(item => item.text)).toEqual(['after the damage'])
+  const aside = [...seen.files.keys()].filter(path => path.startsWith(`${STATE}.damaged-`))
+  expect(aside).toHaveLength(1)
+  expect(seen.files.get(aside[0] ?? '')).toBe(damaged)
+  expect((JSON.parse(seen.files.get(STATE) ?? '{}') as { entries: unknown[] }).entries).toHaveLength(1)
+  expect(await relay($, 'status')).toContain(`Damaged files kept aside (relay went on from empty): items-${BOT}.json.damaged-`)
+  expect(seen.logs.some(line => line.to === 'debug' && line.text.includes('was not readable JSON'))).toBe(true)
+})
+
+// Guards: an item one mailbox missed is marked done (👍) by the others, never reaches that plugin, or reaches one twice.
+test('a mailbox write fails: the others get theirs, no 👍; the next beat writes the missing line once, then 👍 when it is done', { plugins, options: { ...ON, inboxRoutes: '@default_bot=research,second-nature' } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await lead($, seen)
+  const box = `${DIR}/mail/research.jsonl`
+  seen.unwritable.add(box)
+  const both = share(seen, { text: '#research #second-nature for you both' })
+  await pass(seen, 2_000)
+  const [item] = itemsOf(seen)
+  const done = (plugin: string) => seen.files.set(`${DIR}/done/${plugin}.jsonl`, `${JSON.stringify({ key: item?.key })}\n`)
+  expect(mailOf(seen, 'second-nature')).toEqual([item?.key])
+  expect(seen.files.has(box)).toBe(false)
+  expect(await relay($, 'status')).toContain('1 with a mailbox line to write again')
+  done('second-nature')
+  await pass(seen, 11_000)
+  expect(reactions(seen)).toEqual([[both.message, '🤝']])
+  seen.unwritable.delete(box)
+  await pass(seen, 11_000)
+  expect(mailOf(seen, 'research')).toEqual([item?.key])
+  expect(reactions(seen)).toEqual([[both.message, '🤝']])
+  done('research')
+  await pass(seen, 11_000)
+  expect(reactions(seen)).toEqual([[both.message, '🤝'], [both.message, '👍']])
+  await pass(seen, 22_000)
+  expect([mailOf(seen, 'research'), mailOf(seen, 'second-nature')]).toEqual([[item?.key], [item?.key]])
+})
+
+// Guards: tags are read from the middle of a text, or "/" tags and asked tags written with "#" stop working.
+test('tags: "#sn /research look" goes to both, "look #sn" has none, and an asked tag written "#sn" works as sn', { plugins, options: { ...ON, inboxRoutes: '@default_bot=research,second-nature,ci-watch*' } }, async ($, on) => {
+  const seen = world(on, { files: { [`${DIR}/asks/second-nature.json`]: JSON.stringify({ plugin: 'second-nature', why: '', tag: '#sn' }) } })
+  fakeHub(on)
+  await lead($, seen)
+  share(seen, { text: '#sn /research look at this' })
+  share(seen, { text: 'look #sn' })
+  share(seen, { text: '/SN by the slash' })
+  await pass(seen, 2_000)
+  const keys = itemsOf(seen).map(item => item.key)
+  expect(mailOf(seen, 'second-nature')).toEqual([keys[0], keys[2]])
+  expect(mailOf(seen, 'research')).toEqual([keys[0]])
+  expect(mailOf(seen, 'ci-watch')).toEqual([keys[1]])
 })
 
 // ── The rules and the adapter on their own ───────────────────────────────────────────────────────────

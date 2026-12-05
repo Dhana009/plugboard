@@ -67,6 +67,9 @@ export type World = {
   hasCurl: boolean
   /** How long each curl download takes, on the test's clock. */
   curlMs: number
+  /** Paths whose read, look (exists, stat) fails as a broken disk would, and paths whose write fails. */
+  unreadable: Set<string>
+  unwritable: Set<string>
 }
 
 const json = (status: number, body: unknown) => ({ value: { status, ok: status >= 200 && status < 300, headers: { 'content-type': 'application/json' }, text: JSON.stringify(body) } })
@@ -252,6 +255,8 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
     processes: [],
     hasCurl: false,
     curlMs: 0,
+    unreadable: new Set(),
+    unwritable: new Set(),
   }
   const versions = new Map<string, number>()
   let version = 0
@@ -264,10 +269,12 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
   mock.env(on, { HOME, PATH: '/usr/bin:/bin', ...options.env })
   mock.store(on)
   on('fs.read', (_$, e) => {
+    if (seen.unreadable.has(e.path)) return { deny: `EIO: ${e.path}` }
     const text = seen.files.get(e.path)
     return text === undefined ? { deny: `ENOENT: ${e.path}` } : { value: text }
   })
   on('fs.write', (_$, e) => {
+    if (seen.unwritable.has(e.path)) return { deny: `EACCES: ${e.path}` }
     const standing = seen.files.has(e.path) ? (versions.get(e.path) ?? stamp(e.path)) : 0
     if (e.ifVersion !== undefined && e.ifVersion !== standing) return { value: { isSet: false, version: standing } }
     seen.files.set(e.path, e.text)
@@ -285,8 +292,9 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
       ],
     }
   })
-  on('fs.exists', (_$, e) => ({ value: seen.files.has(e.path) || isDir(e.path) }))
+  on('fs.exists', (_$, e) => (seen.unreadable.has(e.path) ? { deny: `EIO: ${e.path}` } : { value: seen.files.has(e.path) || isDir(e.path) }))
   on('fs.stat', (_$, e) => {
+    if (seen.unreadable.has(e.path)) return { deny: `EIO: ${e.path}` }
     const text = seen.files.get(e.path)
     if (text !== undefined) return { value: { kind: 'file' as const, size: new TextEncoder().encode(text).length, mtimeMs: 0, isLink: false, version: versions.get(e.path) ?? stamp(e.path) } }
     if (isDir(e.path)) return { value: { kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false, version: 1 } }
