@@ -1318,7 +1318,7 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
   const ask = (question: string, options: string[]): Promise<string | undefined> => $.ui.ask(question, options).then(answer => answer, error => void $.ui.log(`${NAME}: the question could not be asked (${messageOf(error)})`, { to: 'debug' }))
   const NEW_BOT = [
     'Create a bot in Telegram: open @BotFather, send /newbot, and copy the token it gives you.',
-    'Paste the token in the hidden box: /config, relay, "Telegram inbox bots". It is never shown here.',
+    'Paste the token in the hidden box: /plugin, relay, "Telegram inbox bots" (Claude Code keeps secret settings there, not in /config). It is never shown here.',
     'Then run /relay inbox again.',
   ].join('\n')
   if (args.trim() === 'new') return NEW_BOT
