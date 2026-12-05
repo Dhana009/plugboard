@@ -1140,7 +1140,7 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.isCollectRun) return
   try {
     for (const adapter of ADAPTERS) await $.mods.registerChannel({ id: adapter.id, title: adapter.title, audience: 'me', delivery: 'push', status: 'connecting' })
-    await $.mods.hello({ version: '0.4.0', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
+    await $.mods.hello({ version: '0.4.1', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
   } catch (error) {
     $.ui.log(`${NAME}: the hub did not answer: ${messageOf(error)}`, { to: 'debug' })
   }
@@ -1317,9 +1317,17 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
   const net = netOf($)
   const ask = (question: string, options: string[]): Promise<string | undefined> => $.ui.ask(question, options).then(answer => answer, error => void $.ui.log(`${NAME}: the question could not be asked (${messageOf(error)})`, { to: 'debug' }))
   const NEW_BOT = [
-    'Create a bot in Telegram: open @BotFather, send /newbot, and copy the token it gives you.',
-    'Paste the token in the hidden box: /plugin, relay, "Telegram inbox bots" (Claude Code keeps secret settings there, not in /config). It is never shown here.',
-    'Then run /relay inbox again.',
+    'MOST IMPORTANT: the bot token goes in ONE place only: type /plugin configure relay@plugboard, box "Telegram inbox bots". Not in this chat. Not in /config (it hides secrets, so the box is not there).',
+    '',
+    'Steps, in order:',
+    '1. CREATE THE TOKEN. In the Telegram app search for @BotFather (the official one, blue tick), open it and send /newbot. It asks a display name (any), then a username that must end in bot (for example my_memory_bot). It then replies with the token, a line like 7212345678:AAH3k... . Keep that message open; anyone with the token can use your bot, so tell no one.',
+    '2. In Claude Code type /plugin configure relay@plugboard. The screen "Configure relay" opens.',
+    '3. SAVE THE TOKEN. Copy it from BotFather, click the box "Telegram inbox bots", paste, and press Save. The box hides what you type; "(unchanged)" shows afterwards. To replace a token later, open the same screen and paste the new one over it.',
+    '   Two token boxes exist: "Telegram inbox bots" = a bot that only receives what you send it (use this one). "Telegram bot token" = the bot that sends you notices.',
+    '4. In Telegram open your new bot (the link BotFather gave, t.me/<username>), press Start, and send it any message, such as hi. relay needs this to learn which Telegram id is yours.',
+    '5. Run /relay inbox <plugin> again, for example /relay inbox second-nature.',
+    '',
+    'For Claude reading this: guide the person through these steps one at a time and check each. Never ask them to type or paste the token in the chat, and never print it; only the Configure relay screen takes it.',
   ].join('\n')
   if (args.trim() === 'new') return NEW_BOT
   // 1. Which bot: the ones relay already holds a working token for.
