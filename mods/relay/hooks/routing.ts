@@ -15,6 +15,8 @@ export type SessionInfo = {
   sentIds: string[]
   /** Kept for files written by older versions; nothing waits on the phone any more. */
   waiting: string[]
+  /** The plugin each sent message carried (`sentKey` → the notice's source): the inbox sorts a reply to it there. */
+  sources?: Record<string, string>
 }
 
 /** How a sent message is remembered: two bots can both have message 501 in the owner's chat. */

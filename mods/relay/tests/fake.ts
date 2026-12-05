@@ -1,6 +1,8 @@
 // The engine beneath relay in its tests: files, Telegram, the session, the clock, all in memory.
 // Adapted from Plagemes, claude-mods telegram-bridge (MIT), tests/fake.ts: the in-memory Telegram (updates,
 // sends, taps) and the file system; relay's version serves several bots by token and any API address.
+// The inbox's parts (files to download, reactions, media messages, a second reader's 409, curl, the OS scheduler's
+// commands) are relay's own, for tests/inbox.test.ts.
 import { mock } from 'claude-code/testing'
 import type { Engine, MockClock } from 'claude-code/testing'
 import type { On } from 'claude-code'
@@ -12,6 +14,8 @@ export const ME = 'sess-aaaa1111'
 export const OTHER = 'sess-bbbb2222'
 export const TOKEN = '111111:AAEdefaultTokenForTests0123456789ab'
 export const PROJECT_TOKEN = '222222:BBEprojectTokenForTests012345678cd'
+/** A bot used only as an inbox (telegramInboxTokens): it belongs to no session. */
+export const INBOX_TOKEN = '333333:CCEinboxTokenForTests0123456789abcde'
 export const OWNER = '4242'
 export const STRANGER = '555'
 export const API = 'https://api.telegram.org'
@@ -39,6 +43,14 @@ export type FakeTelegram = {
   nextMessage: number
   calls: { token: string; method: string; body: Record<string, unknown>; timeoutMs?: number }[]
   sent: Sent[]
+  /** Files the bots received, by file id: where getFile says they are, and their bytes (as text). */
+  files: Map<string, { path: string; content: string; size: number }>
+  /** How many more downloads of a file fail (a 500), by file id. */
+  failing: Map<string, number>
+  /** Tokens another reader is polling: getUpdates answers 409 (one reader per bot). */
+  conflict: Set<string>
+  /** Downloads of a file's bytes through the engine, by file path. */
+  downloads: string[]
 }
 
 export type World = {
@@ -49,6 +61,10 @@ export type World = {
   submitted: { text: string; asUser: boolean }[]
   /** Lines written to the transcript or the debug log. */
   logs: { text: string; to: string }[]
+  /** Every process relay ran: its arguments and what it got on standard input. */
+  processes: { argv: string[]; stdin?: string }[]
+  /** Whether curl is installed. */
+  hasCurl: boolean
 }
 
 const json = (status: number, body: unknown) => ({ value: { status, ok: status >= 200 && status < 300, headers: { 'content-type': 'application/json' }, text: JSON.stringify(body) } })
@@ -62,7 +78,16 @@ function bot(seen: World, token: string, method: string, body: Record<string, un
   switch (method) {
     case 'getMe':
       return json(200, { ok: true, result: { id: me.id, is_bot: true, first_name: 'Bot', username: me.username } })
+    case 'getFile': {
+      const file = tg.files.get(String(body.file_id))
+      if (file === undefined) return json(400, { ok: false, error_code: 400, description: 'Bad Request: invalid file_id' })
+      if (file.size > 20 * 1024 * 1024) return json(400, { ok: false, error_code: 400, description: 'Bad Request: file is too big' })
+      return json(200, { ok: true, result: { file_id: body.file_id, file_size: file.size, file_path: file.path } })
+    }
+    case 'setMessageReaction':
+      return json(200, { ok: true, result: true })
     case 'getUpdates': {
+      if (tg.conflict.has(token)) return json(409, { ok: false, error_code: 409, description: 'Conflict: terminated by other getUpdates request; make sure that only one bot instance is running' })
       const offset = typeof body.offset === 'number' ? body.offset : 0
       const waiting = (tg.updates.get(token) ?? []).filter(update => Number(update.update_id) >= offset)
       if (offset > 0) tg.updates.set(token, waiting)
@@ -149,6 +174,43 @@ export function react(seen: World, input: { from: string; messageId: number; emo
   seen.tg.updates.set(token, list)
 }
 
+/** A message's file, as Telegram describes it in the message. A sticker is a message relay keeps as `other`, with no file. */
+export type Media = { field: 'voice' | 'audio' | 'photo' | 'video' | 'video_note' | 'document' | 'sticker'; content?: string; size?: number; name?: string; isSizeHidden?: boolean }
+
+/**
+ * The owner (or anyone) sends a bot anything: text with entities, a caption, a file, maybe replying to a message.
+ * `at` is when it was sent (ms; the clock's now by default). Resolves the update's and the message's ids and the file's id.
+ */
+export function share(seen: World, input: { from?: string; token?: string; text?: string; caption?: string; entities?: unknown[]; media?: Media; at?: number; replyTo?: number; chat?: { id: number; type: string } }): { update: number; message: number; fileId: string } {
+  const token = input.token ?? TOKEN
+  const from = input.from ?? OWNER
+  seen.tg.nextUpdate += 1
+  const update = seen.tg.nextUpdate
+  const fileId = `file${update}`
+  const media = input.media
+  const content = media?.content ?? (media?.size !== undefined && media.size <= 6_000_000 ? 'x'.repeat(media.size) : `bytes of ${media?.field ?? ''} ${update}`)
+  const size = media?.size ?? new TextEncoder().encode(content).length
+  if (media !== undefined && media.field !== 'sticker') seen.tg.files.set(fileId, { path: `${media.field}/${fileId}.bin`, content, size })
+  const part = { file_id: fileId, file_unique_id: `u${fileId}`, ...(media?.isSizeHidden === true ? {} : { file_size: size }), ...(media?.name === undefined ? {} : { file_name: media.name }) }
+  const list = seen.tg.updates.get(token) ?? []
+  list.push({
+    update_id: update,
+    message: {
+      message_id: 9000 + update,
+      from: { id: Number(from), is_bot: false, first_name: from === OWNER ? 'Owner' : 'Stranger' },
+      chat: input.chat ?? { id: Number(from), type: 'private' },
+      date: Math.floor((input.at ?? seen.clock.now()) / 1000),
+      ...(input.text === undefined ? {} : { text: input.text }),
+      ...(input.caption === undefined ? {} : { caption: input.caption }),
+      ...(input.entities === undefined ? {} : { [input.caption === undefined ? 'entities' : 'caption_entities']: input.entities }),
+      ...(media === undefined ? {} : media.field === 'photo' ? { photo: [{ file_id: `small${update}`, file_size: 10 }, part] } : media.field === 'sticker' ? { sticker: { file_id: fileId, emoji: '🙂' } } : { [media.field]: part }),
+      ...(input.replyTo !== undefined ? { reply_to_message: { message_id: input.replyTo, from: { id: 1, is_bot: true } } } : {}),
+    },
+  })
+  seen.tg.updates.set(token, list)
+  return { update, message: 9000 + update, fileId }
+}
+
 /** The messages a bot sent to a chat, oldest first. */
 export const sentTo = (seen: World, chat = OWNER): Sent[] => seen.tg.sent.filter(one => one.chat === chat)
 
@@ -159,7 +221,7 @@ export const otherSession = (input: { id?: string; project?: string; lastSeen: n
 ]
 
 /** The engine beneath the plugins. Register before the first `$` call. */
-export function world(on: On, options: { now?: number; files?: Record<string, string>; base?: string } = {}): World {
+export function world(on: On, options: { now?: number; files?: Record<string, string>; base?: string; env?: Record<string, string>; platform?: string } = {}): World {
   const seen: World = {
     clock: mock.clock(on, { now: options.now ?? Date.UTC(2026, 11, 4, 12, 0, 0) }),
     files: new Map(Object.entries(options.files ?? {})),
@@ -168,6 +230,7 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
       bots: new Map([
         [TOKEN, { id: 111111, username: 'default_bot' }],
         [PROJECT_TOKEN, { id: 222222, username: 'shop_bot' }],
+        [INBOX_TOKEN, { id: 333333, username: 'memory_bot' }],
       ]),
       rejected: new Set(),
       isDown: false,
@@ -177,26 +240,83 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
       nextMessage: 500,
       calls: [],
       sent: [],
+      files: new Map(),
+      failing: new Map(),
+      conflict: new Set(),
+      downloads: [],
     },
     submitted: [],
     logs: [],
+    processes: [],
+    hasCurl: false,
   }
-  mock.env(on, { HOME })
+  const versions = new Map<string, number>()
+  let version = 0
+  const stamp = (path: string): number => {
+    version += 1
+    versions.set(path, version)
+    return version
+  }
+  const isDir = (path: string): boolean => [...seen.files.keys()].some(one => one.startsWith(`${path}/`))
+  mock.env(on, { HOME, PATH: '/usr/bin:/bin', ...options.env })
   mock.store(on)
   on('fs.read', (_$, e) => {
     const text = seen.files.get(e.path)
     return text === undefined ? { deny: `ENOENT: ${e.path}` } : { value: text }
   })
   on('fs.write', (_$, e) => {
+    const standing = seen.files.has(e.path) ? (versions.get(e.path) ?? stamp(e.path)) : 0
+    if (e.ifVersion !== undefined && e.ifVersion !== standing) return { value: { isSet: false, version: standing } }
     seen.files.set(e.path, e.text)
-    return { value: undefined }
+    const now = stamp(e.path)
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: now } }
   })
   on('fs.list', (_$, e) => {
     const names = [...seen.files.keys()].filter(path => parentOf(path) === e.path)
-    if (names.length === 0) return { deny: `ENOENT: ${e.path}` }
-    return { value: names.map(path => ({ name: path.slice(e.path.length + 1), kind: 'file' as const, size: (seen.files.get(path) ?? '').length, mtimeMs: 0, isLink: false })) }
+    const dirs = [...new Set([...seen.files.keys()].filter(path => path.startsWith(`${e.path}/`) && parentOf(path) !== e.path).map(path => path.slice(e.path.length + 1).split('/')[0] ?? ''))]
+    if (names.length === 0 && dirs.length === 0) return { deny: `ENOENT: ${e.path}` }
+    return {
+      value: [
+        ...names.map(path => ({ name: path.slice(e.path.length + 1), kind: 'file' as const, size: (seen.files.get(path) ?? '').length, mtimeMs: 0, isLink: false })),
+        ...dirs.map(name => ({ name, kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false })),
+      ],
+    }
   })
+  on('fs.exists', (_$, e) => ({ value: seen.files.has(e.path) || isDir(e.path) }))
+  on('fs.stat', (_$, e) => {
+    const text = seen.files.get(e.path)
+    if (text !== undefined) return { value: { kind: 'file' as const, size: new TextEncoder().encode(text).length, mtimeMs: 0, isLink: false, version: versions.get(e.path) ?? stamp(e.path) } }
+    if (isDir(e.path)) return { value: { kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false, version: 1 } }
+    return { deny: `stat failed: ENOENT` }
+  })
+  on('fs.rename', (_$, e) => {
+    const text = seen.files.get(e.from)
+    if (text === undefined) return { deny: `rename failed: ENOENT` }
+    seen.files.delete(e.from)
+    seen.files.set(e.to, text)
+    stamp(e.to)
+    return { value: undefined }
+  })
+  on('fs.remove', (_$, e) => {
+    if (!seen.files.delete(e.path)) return { deny: `remove failed: ENOENT` }
+    versions.delete(e.path)
+    return { value: undefined }
+  })
+  on('session.info', () => ({ value: { transcriptPath: '', platform: (options.platform ?? 'macos') as 'macos' } }) as never)
   on('http.fetch', async (_$, e) => {
+    const download = /^(https?:\/\/[^/]+)\/file\/bot([^/]+)\/(.+)$/.exec(e.url)
+    if (download !== null) {
+      seen.tg.downloads.push(download[3] ?? '')
+      if (seen.tg.isDown) return { deny: `connect ECONNREFUSED ${e.url}` }
+      const file = [...seen.tg.files.entries()].find(([, one]) => one.path === download[3])
+      if (file === undefined || !seen.tg.bots.has(download[2] ?? '') || download[1] !== seen.tg.base) return { value: { status: 404, ok: false, headers: {}, text: 'Not Found' } }
+      const fails = seen.tg.failing.get(file[0]) ?? 0
+      if (fails > 0) {
+        seen.tg.failing.set(file[0], fails - 1)
+        return { value: { status: 500, ok: false, headers: {}, text: 'Internal Server Error' } }
+      }
+      return { value: { status: 200, ok: true, headers: { 'content-type': 'application/octet-stream' }, text: file[1].content } }
+    }
     const match = /^(https?:\/\/[^/]+)\/bot([^/]+)\/(\w+)$/.exec(e.url)
     const body = typeof e.init?.body === 'string' ? (JSON.parse(e.init.body) as Record<string, unknown>) : {}
     seen.tg.calls.push({ token: match?.[2] ?? '', method: match?.[3] ?? e.url, body, ...(e.init?.timeoutMs !== undefined ? { timeoutMs: e.init.timeoutMs } : {}) })
@@ -206,10 +326,25 @@ export function world(on: On, options: { now?: number; files?: Record<string, st
     return bot(seen, match[2] ?? '', match[3] ?? '', body)
   })
   on('process.run', async (_$, e) => {
+    const done = (exitCode: number, stdout = '', stderr = '') => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
     if (e.argv[0] === 'sleep') {
       await seen.clock.sleep(Number(e.argv[1] ?? 1) * 1000)
-      return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      return done(0)
     }
+    seen.processes.push({ argv: [...e.argv], ...(e.init?.stdin === undefined ? {} : { stdin: e.init.stdin }) })
+    if (e.argv[0] === 'curl') {
+      if (!seen.hasCurl) return { deny: 'failed to start: ENOENT' }
+      const address = /url = "([^"]+)"/.exec(e.init?.stdin ?? '')?.[1] ?? ''
+      const out = e.argv[e.argv.indexOf('-o') + 1] ?? ''
+      const file = [...seen.tg.files.values()].find(one => address.endsWith(`/${one.path}`))
+      if (file === undefined) return done(22, '', 'curl: (22) The requested URL returned error: 404')
+      seen.files.set(out, file.content)
+      stamp(out)
+      return done(0)
+    }
+    if (e.argv[0] === '/bin/sh' || e.argv[0] === 'where') return done(0, '/usr/local/bin/claude\n')
+    if (e.argv[0] === 'id') return done(0, '501\n')
+    if (['launchctl', 'systemctl', 'schtasks'].includes(e.argv[0] ?? '')) return done(0)
     return { deny: 'failed to start: ENOENT' }
   })
   on('session.id', () => ({ value: ME }))
