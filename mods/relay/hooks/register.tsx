@@ -44,7 +44,7 @@ import type { SessionInfo } from './routing'
 import { FAILING_FILE, REMOVED_ITSELF, jobFor, jobPaths } from './schedule'
 import type { Platform } from './schedule'
 import { baseNameOf } from './shared/paths'
-import { addRoute } from './inboxSetup'
+import { addRoute, removeBot } from './inboxSetup'
 import { TOKEN_FILE, TOKEN_FILE_TEMPLATE, parseTokenFile, withTokens } from './tokenFile'
 import { KINDS, SAME_AS_DONE, allTokens, homeOf, readBot, readInboxSettings, readSettings, routeOf, tokenFor } from './settings'
 import type { InboxRoute, InboxSettings, Settings } from './settings'
@@ -1280,7 +1280,7 @@ async function onSessionEnd($: EngineInterface, rt: Runtime): Promise<void> {
 // ── /relay ───────────────────────────────────────────────────────────────────────────────────────────
 
 const USAGE = [
-  '/relay inbox         set up the inbox in a few questions (/relay inbox <plugin> for one plugin, /relay inbox new for another bot)',
+  '/relay inbox         set up the inbox in a few questions (/relay inbox <plugin> for one plugin, /relay inbox new for another bot, /relay inbox remove @bot for a bot you deleted)',
   '/relay setup         find your user id and check the bot',
   '/relay status        each bot, the leader, the last messages sent and held, the inbox',
   '/relay test          send a test message',
@@ -1422,6 +1422,15 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
     'For Claude reading this: help the person one step at a time. Never ask them to paste the token in the chat, and never print the token or the file.',
   ].join('\n')
   if (args.trim() === 'new') return NEW_BOT
+  const removing = /^remove\s+@?([A-Za-z0-9_]+)\s*$/.exec(args.trim())
+  if (removing !== null) {
+    const before = (await liveSetting($, rt, 'inboxRoutes')).trim()
+    const after = removeBot(before, removing[1] ?? '')
+    if (after === before) return `relay inbox: @${removing[1]} is not in the inbox list, so nothing was changed.`
+    const failed = await saveSetting($, rt, 'inboxRoutes', after, 'inbox list')
+    if (failed !== undefined) return failed
+    return `Removed @${removing[1]} from the bots relay reads. Its messages are not collected any more.`
+  }
   // 1. Which bot: the ones relay already holds a working token for.
   const bots: { token: string; name: string; botId: string }[] = []
   for (const one of allTokens(readBot(rt.options, adapter.id))) {

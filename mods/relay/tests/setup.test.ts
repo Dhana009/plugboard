@@ -2,7 +2,7 @@
 // (tests/fake.ts queues the answers); the settings it writes are what $.config.set received.
 import { expect, test } from 'claude-code/testing'
 
-import { addRoute } from '../hooks/inboxSetup'
+import { addRoute, removeBot } from '../hooks/inboxSetup'
 import { parseTokenFile, withTokens } from '../hooks/tokenFile'
 import { DIR, HOME, INBOX_TOKEN, ON, OWNER, PROJECT_TOKEN, STRANGER, TOKEN, lead, pass, relay, say, sentTo, start, world } from './fake'
 import { fakeHub, hubNotify, plugins } from './hub'
@@ -116,6 +116,13 @@ test('a bad line in bots.env is named by its number, never quoted; the good line
 })
 
 // Guards: a plugin is added in the wrong place, twice, or another bot's entry is lost or rewritten.
+test('removeBot: only that bot\'s entry goes, the others stay in order', () => {
+  // Guards: a deleted bot kept in the inbox list, failing at every collect with no way to take it out.
+  expect(removeBot('@a_bot=second-nature; @b_bot=search-once*; @c_bot=x', 'b_bot')).toBe('@a_bot=second-nature; @c_bot=x')
+  expect(removeBot('@a_bot=x', '@A_BOT')).toBe('')
+  expect(removeBot('@a_bot=x', 'zz_bot')).toBe('@a_bot=x')
+})
+
 test('addRoute: new bot, new plugin on a bot, the default, repeats, other entries kept', () => {
   expect(addRoute('', 'bot_a', 'sn')).toBe('@bot_a=sn')
   expect(addRoute('@bot_a=sn', '@Bot_A', 'sn')).toBe('@bot_a=sn')

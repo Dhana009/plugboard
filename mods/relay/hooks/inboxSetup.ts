@@ -1,5 +1,15 @@
 /** The pure parts of `/relay inbox` (docs/design/relay-inbox-setup-v1.md, step 5): how a plugin is added to inboxRoutes. */
 
+/** `inboxRoutes` without `bot`'s entry (a bot that was deleted); every other entry is kept as it was, in order. */
+export function removeBot(routes: string, bot: string): string {
+  const name = bot.replace(/^@/, '').toLowerCase()
+  return routes
+    .split(/[;\n]/)
+    .map(entry => entry.trim())
+    .filter(entry => entry !== '' && entry.slice(0, Math.max(entry.indexOf('='), 0)).trim().replace(/^@/, '').toLowerCase() !== name)
+    .join('; ')
+}
+
 /**
  * `inboxRoutes` with `plugin` added to `bot`. A bot with no entry gets `@bot=plugin`; a bot with an entry gets the
  * plugin added once, never starred (a `*` default already there stays; the new plugin never takes over untagged
