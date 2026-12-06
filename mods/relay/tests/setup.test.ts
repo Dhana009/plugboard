@@ -50,6 +50,17 @@ test('/relay inbox for a second plugin on a bot keeps the first and the other bo
   expect(seen.configs).toEqual([{ key: 'relay.inboxRoutes', value: '@other_bot=ci; @default_bot=second-nature,research' }])
 })
 
+// Guards: /relay inbox <plugin> staying on the bot the plugin is already on, so a second bot could never be linked to it.
+test('/relay inbox <plugin> @bot links that bot, and a bot that is not yours changes nothing', { plugins, options: { ...ON, result: 'always', inboxRoutes: '@default_bot=second-nature' } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await start($)
+  expect(await relay($, 'inbox research @nope_bot')).toContain('@nope_bot is not one of your bots (@default_bot)')
+  expect(seen.configs).toEqual([])
+  expect((await relay($, 'inbox research @default_bot')).split('\n')[0]).toBe('ready: @default_bot -> research')
+  expect(seen.configs).toEqual([{ key: 'relay.inboxRoutes', value: '@default_bot=second-nature,research' }])
+})
+
 // Guards: an id is chosen for the person, or saved after "No".
 test('/relay inbox: nobody wrote to the bot yet, or the person says No: nothing is saved', { plugins, options: NO_OWNER }, async ($, on) => {
   const seen = world(on)
