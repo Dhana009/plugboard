@@ -71,6 +71,8 @@ type Bot = {
   reason: string
   /** This session sends through it (its token is the session's own, R11, R12). A bot read only as an inbox sends nothing. */
   sends: boolean
+  /** Its token came from bots.env, as the bot notices go out through when no option applies (token file v1.1). */
+  fromFile: boolean
   /** Its route in inboxRoutes, once checked: it is then an inbox bot, read whatever `enabled` says (inbox v1). */
   inbox: InboxRoute | undefined
   lead: { isLeader: boolean; isVerified: boolean; timer: Timer | undefined; epoch: number; backoffMs: number; backoffUntil: number; poll: PollState | undefined; queue: Promise<void> }
@@ -92,6 +94,8 @@ type Runtime = {
   sources: Record<string, string>
   options: Readonly<Record<string, unknown>>
   problems: string[]
+  /** The bots.env token notices go out through when no option applies: the one bot, the one marked # notices, else the first ('' with none). */
+  fileSender: string
   dir: string
   home: string
   me: string
@@ -133,6 +137,7 @@ const newRuntime = (options: Readonly<Record<string, unknown>>): Runtime => {
     sources: {},
     options,
     problems,
+    fileSender: '',
     dir: '',
     home: '',
     me: '',
@@ -194,6 +199,27 @@ const tokensOf = (rt: Runtime): string[] => [...new Set([...rt.bots.map(bot => b
 const sendingBot = (rt: Runtime, app: string): Bot | undefined => rt.bots.find(bot => bot.sends && bot.adapter.id === app)
 /** The bot Claude Code's own moments go through: the first app with a token. */
 const homeBot = (rt: Runtime): Bot | undefined => rt.bots.find(bot => bot.sends)
+/** Who a bot's notices go to: the owner id in the settings now, so an id /relay inbox just saved counts at once (token file v1.1). */
+const ownerOf = (rt: Runtime, bot: Bot): string => bot.ownerId || readBot(rt.options, bot.adapter.id).ownerId
+/** Where the sending bot's token comes from, in the settings' words (never the token). */
+const fromWhere = (bot: Bot): string => (bot.fromFile ? TOKEN_FILE : bot.folder ?? `${bot.adapter.id}Token`)
+
+function newBot(adapter: RelayAdapter, token: string, ownerId: string, sends: boolean, folder?: string, fromFile = false): Bot {
+  return {
+    adapter,
+    token,
+    folder,
+    ownerId,
+    key: `${adapter.id}-unchecked`,
+    name: '',
+    state: 'unchecked',
+    reason: '',
+    sends,
+    fromFile,
+    inbox: undefined,
+    lead: { isLeader: false, isVerified: false, timer: undefined, epoch: 0, backoffMs: 0, backoffUntil: 0, poll: undefined, queue: Promise.resolve() },
+  }
+}
 
 /** The one HTTP door an adapter gets: the engine refuses `$` handed to an imported function. */
 function netOf($: EngineInterface): RelayNet {
@@ -369,11 +395,12 @@ async function sendOut($: EngineInterface, rt: Runtime, out: Outgoing): Promise<
   const channel = bot?.adapter.id ?? out.channel ?? ADAPTERS[0]?.id ?? ''
   const fail = (reason: string) => undelivered($, rt, { kind: out.kind, channel, notice: out.notice ?? '', reason, text: out.text })
   if (bot === undefined) return void (await fail(`no token is set (${channel}Token)`))
-  if (bot.ownerId === '') return void (await fail(`no owner id is set (${bot.adapter.id}OwnerId)`))
+  const owner = ownerOf(rt, bot)
+  if (owner === '') return void (await fail(`no owner id is set (${bot.adapter.id}OwnerId)`))
   const text = mask(out.text, tokensOf(rt))
-  const sent = await bot.adapter.send(netOf($), bot.token, bot.ownerId, text, out.buttons)
+  const sent = await bot.adapter.send(netOf($), bot.token, owner, text, out.buttons)
   if (!sent.ok || sent.messageId === undefined) return void (await fail(sent.reason ?? 'not sent'))
-  const key = sentKey(bot.key, bot.ownerId, sent.messageId)
+  const key = sentKey(bot.key, owner, sent.messageId)
   rt.sentIds = [...rt.sentIds, key].slice(-SENT_KEEP)
   if (out.source !== undefined && out.source !== '') rt.sources = Object.fromEntries([...Object.entries(rt.sources), [key, out.source]].slice(-SENT_KEEP))
   await saveSelf($, rt)
@@ -1081,25 +1108,64 @@ async function checkBots($: EngineInterface, rt: Runtime): Promise<void> {
 async function checkInbox($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.inbox.routes.length === 0) return
   for (const bot of rt.bots) {
-    if (bot.state === 'unchecked') {
-      const checked = await bot.adapter.check(netOf($), bot.token)
-      bot.state = checked.ok ? 'ok' : checked.isUnreachable ? 'unchecked' : 'rejected'
-      bot.reason = mask(checked.reason ?? '', tokensOf(rt))
-      if (checked.ok) {
-        bot.name = checked.name
-        bot.key = `${bot.adapter.id}-${checked.botId}`
-      }
-    }
+    await checkOne($, rt, bot)
     bot.inbox = bot.state === 'ok' ? routeOf(rt.inbox.routes, bot.name) : undefined
   }
+}
+
+/** Asks the app who a bot not checked yet is: its name and key once it answers (a bot the network missed stays unchecked). */
+async function checkOne($: EngineInterface, rt: Runtime, bot: Bot): Promise<void> {
+  if (bot.state !== 'unchecked') return
+  const checked = await bot.adapter.check(netOf($), bot.token)
+  bot.state = checked.ok ? 'ok' : checked.isUnreachable ? 'unchecked' : 'rejected'
+  bot.reason = mask(checked.reason ?? '', tokensOf(rt))
+  if (checked.ok) {
+    bot.name = checked.name
+    bot.key = `${bot.adapter.id}-${checked.botId}`
+  }
+}
+
+/** The two lines /relay inbox and /relay setup end with: which bots receive and which bot sends notices (token file v1.1). */
+async function whoSendsLines($: EngineInterface, rt: Runtime): Promise<string[]> {
+  const receives = rt.inbox.routes.length === 0 ? 'Receives: no bot yet (/relay inbox <plugin>)' : `Receives: ${rt.inbox.routes.map(one => `@${one.bot} → ${one.plugins.join(', ')}`).join('; ')}`
+  const sender = homeBot(rt)
+  if (sender === undefined) return [receives, `Sends notices: no bot (put one in ${TOKEN_FILE}: /relay inbox new says where)`]
+  await checkOne($, rt, sender)
+  const name = sender.name || `a bot Telegram ${sender.state === 'rejected' ? 'rejected' : 'did not answer yet'}`
+  const next = !rt.settings.enabled ? 'relay is off (enabled = false): turn it on in /config to get notices.' : ownerOf(rt, sender) === '' ? 'once your Telegram id is set.' : '/relay test sends one now.'
+  return [receives, `Sends notices: ${name} (${fromWhere(sender)}); ${next}`]
 }
 
 /** Adds the tokens in relay's bots.env to the inbox bots (the plugin options stay as they were). Problems name a line, never a token. */
 async function loadTokenFile($: EngineInterface, rt: Runtime): Promise<string[]> {
   const text = await $.fs.read(`${rt.dir}/${TOKEN_FILE}`).then(read => read, () => '')
-  const { tokens, problems } = parseTokenFile(typeof text === 'string' ? text : '')
+  const { tokens, problems, notices } = parseTokenFile(typeof text === 'string' ? text : '')
   for (const problem of problems) if (!rt.problems.includes(problem)) rt.problems.push(problem)
   if (tokens.length > 0) rt.options = { ...rt.options, telegramInboxTokens: withTokens(rt.options.telegramInboxTokens, tokens) }
+  rt.fileSender = notices
+  return problems
+}
+
+/**
+ * Reads bots.env again and, when no option gives this session a sending bot, sends through the file's bot (token file
+ * v1.1): a bot added, or the # notices mark moved, counts at once. A bot from an option is never replaced; a collect run sends nothing.
+ */
+async function refreshTokenFile($: EngineInterface, rt: Runtime): Promise<string[]> {
+  const problems = await loadTokenFile($, rt)
+  const adapter = ADAPTERS.find(one => one.id === 'telegram')
+  if (adapter === undefined || rt.isCollectRun) return problems
+  const current = sendingBot(rt, adapter.id)
+  if (current !== undefined && (!current.fromFile || current.token === rt.fileSender)) return problems
+  if (current !== undefined) {
+    current.sends = false
+    current.fromFile = false
+  }
+  if (rt.fileSender === '') return problems
+  const known = rt.bots.find(bot => bot.token === rt.fileSender)
+  if (known !== undefined) {
+    known.sends = true
+    known.fromFile = true
+  } else rt.bots.unshift(newBot(adapter, rt.fileSender, readBot(rt.options, adapter.id).ownerId, true, undefined, true))
   return problems
 }
 
@@ -1129,24 +1195,14 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
   rt.project = baseNameOf(rt.root) || 'project'
   // The engine lists the variables a module reads, so the name is spelled here; it is COLLECT_ENV.
   rt.isCollectRun = !rt.isInteractive && (await $.env.get('RELAY_COLLECT').catch(() => undefined)) === '1'
-  const newBot = (adapter: RelayAdapter, token: string, ownerId: string, sends: boolean, folder?: string): Bot => ({
-    adapter,
-    token,
-    folder,
-    ownerId,
-    key: `${adapter.id}-unchecked`,
-    name: '',
-    state: 'unchecked',
-    reason: '',
-    sends,
-    inbox: undefined,
-    lead: { isLeader: false, isVerified: false, timer: undefined, epoch: 0, backoffMs: 0, backoffUntil: 0, poll: undefined, queue: Promise.resolve() },
-  })
   for (const adapter of ADAPTERS) {
     const bot = readBot(rt.options, adapter.id, rt.problems)
     const chosen = tokenFor(bot, rt.root, rt.home)
+    // No option applies here: notices go out through bots.env's bot (token file v1.1). Options still win.
+    const fromFile = chosen.token === '' && adapter.id === 'telegram' && rt.fileSender !== ''
+    const token = fromFile ? rt.fileSender : chosen.token
     // A scheduled collect run sends nothing: every bot it holds is a candidate inbox.
-    if (chosen.token !== '' && !rt.isCollectRun) rt.bots.push(newBot(adapter, chosen.token, bot.ownerId, true, chosen.folder))
+    if (token !== '' && !rt.isCollectRun) rt.bots.push(newBot(adapter, token, bot.ownerId, true, chosen.folder, fromFile))
     // With an inbox, every other bot is a candidate too: any session may read an inbox bot, whoever's token it is.
     if (rt.inbox.routes.length === 0) continue
     for (const one of allTokens(bot)) if (!rt.bots.some(known => known.token === one.token)) rt.bots.push(newBot(adapter, one.token, bot.ownerId, false))
@@ -1161,7 +1217,7 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.isCollectRun) return
   try {
     for (const adapter of ADAPTERS) await $.mods.registerChannel({ id: adapter.id, title: adapter.title, audience: 'me', delivery: 'push', status: 'connecting' })
-    await $.mods.hello({ version: '0.4.2', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
+    await $.mods.hello({ version: '0.4.3', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
   } catch (error) {
     $.ui.log(`${NAME}: the hub did not answer: ${messageOf(error)}`, { to: 'debug' })
   }
@@ -1241,7 +1297,9 @@ async function statusText($: EngineInterface, rt: Runtime): Promise<string> {
       const checked = await adapter.check(net, one.token)
       const state = checked.ok ? `${checked.name} (connected)` : `rejected: ${mask(checked.reason ?? '', tokensOf(rt))}`
       lines.push(`  ${one.where}: ${state}${mine?.token === one.token ? ' ← this session' : ''}`)
+      if (mine?.token === one.token && checked.ok) mine.name = mine.name || checked.name
     }
+    if (mine !== undefined) lines.push(`  sends notices: ${mine.name || 'a bot not checked yet'} (${fromWhere(mine)})`)
     lines.push(`  owner: ${bot.ownerId === '' ? `not set (${adapter.id}OwnerId; /relay setup)` : bot.ownerId}`)
     if (mine !== undefined && mine.state === 'ok') lines.push(`  reads replies: ${await leaderOf($, rt, mine)}`)
   }
@@ -1270,7 +1328,7 @@ async function setupText($: EngineInterface, rt: Runtime): Promise<string> {
   for (const adapter of ADAPTERS) {
     const bot = sendingBot(rt, adapter.id)
     if (bot === undefined) {
-      lines.push(`${adapter.title}: no token. Create a bot (README, Setup), then set ${adapter.id}Token in /config.`)
+      lines.push(`${adapter.title}: no token. Create a bot (README, Setup), then put its token in ${TOKEN_FILE}: /relay inbox new says where.`)
       continue
     }
     const checked = await adapter.check(net, bot.token)
@@ -1302,6 +1360,7 @@ async function setupText($: EngineInterface, rt: Runtime): Promise<string> {
       lines.push(`If one is yours, set ${adapter.id}OwnerId to it in /config. relay never picks one for you.`)
     }
   }
+  lines.push(...(await whoSendsLines($, rt)))
   return lines.join('\n')
 }
 
@@ -1337,7 +1396,7 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
   if (adapter === undefined) return 'relay inbox: no chat app is built in.'
   const net = netOf($)
   const ask = (question: string, options: string[]): Promise<string | undefined> => $.ui.ask(question, options).then(answer => answer, error => void $.ui.log(`${NAME}: the question could not be asked (${messageOf(error)})`, { to: 'debug' }))
-  const lineProblems = await loadTokenFile($, rt)
+  const lineProblems = await refreshTokenFile($, rt)
   const filePath = await makeTokenFile($, rt)
   const NEW_BOT = [
     `Put your bot's token in this file: ${filePath}`,
@@ -1413,15 +1472,17 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
   // 5. The schedule, so messages are collected with no session open.
   const job = await schedule($, rt, 'on')
   if (!job.startsWith('relay schedule: on')) return `relay inbox: almost: ${job.split('\n')[0]}`
-  return [`ready: @${bot.name} -> ${plugin}`, `Messages you send @${bot.name} are collected every ${rt.inbox.collectMinutes} minutes, even with no session open.`, 'A session that is already open starts reading the new setup when it restarts.'].join('\n')
+  return [`ready: @${bot.name} -> ${plugin}`, `Messages you send @${bot.name} are collected every ${rt.inbox.collectMinutes} minutes, even with no session open.`, 'A session that is already open starts reading the new setup when it restarts.', ...(await whoSendsLines($, rt))].join('\n')
 }
 
 async function testMessage($: EngineInterface, rt: Runtime): Promise<string> {
   if (!rt.settings.enabled) return 'relay is off (enabled = false): turn it on in /config first.'
   const bot = homeBot(rt)
   if (bot === undefined) return 'No token is set: run /relay setup.'
-  if (bot.ownerId === '') return 'No owner id is set: run /relay setup.'
-  const sent = await bot.adapter.send(netOf($), bot.token, bot.ownerId, SAY.test(where(rt)))
+  const owner = ownerOf(rt, bot)
+  if (owner === '') return 'No owner id is set: run /relay setup.'
+  await checkOne($, rt, bot)
+  const sent = await bot.adapter.send(netOf($), bot.token, owner, SAY.test(where(rt)))
   if (!sent.ok) return `Not delivered: ${mask(sent.reason ?? '', tokensOf(rt))}`
   return `Sent a test message through ${bot.name || bot.adapter.title}.`
 }
@@ -1429,6 +1490,8 @@ async function testMessage($: EngineInterface, rt: Runtime): Promise<string> {
 async function runRelay($: EngineInterface, rt: Runtime, args: string): Promise<string> {
   await ensureStarted($, rt)
   const word = args.trim().split(/\s+/)[0] ?? ''
+  // bots.env is read again, so a bot added (or the # notices mark moved) since the session started counts now (token file v1.1).
+  if (['setup', 'status', 'test', 'inbox'].includes(word)) await refreshTokenFile($, rt)
   if (word === 'setup') return setupText($, rt)
   if (word === 'status') return statusText($, rt)
   if (word === 'test') return testMessage($, rt)

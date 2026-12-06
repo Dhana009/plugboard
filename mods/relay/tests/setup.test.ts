@@ -4,8 +4,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { addRoute } from '../hooks/inboxSetup'
 import { parseTokenFile, withTokens } from '../hooks/tokenFile'
-import { DIR, HOME, INBOX_TOKEN, ON, STRANGER, TOKEN, lead, pass, relay, say, start, world } from './fake'
-import { fakeHub, plugins } from './hub'
+import { DIR, HOME, INBOX_TOKEN, ON, OWNER, PROJECT_TOKEN, STRANGER, TOKEN, lead, pass, relay, say, sentTo, start, world } from './fake'
+import { fakeHub, hubNotify, plugins } from './hub'
 
 const NO_OWNER = { ...ON, telegramOwnerId: '' } as const
 const questionsOf = (asked: unknown[]): string[] => asked.flatMap(call => ((call as { questions: { question: string }[] }).questions).map(one => one.question))
@@ -122,4 +122,79 @@ test('addRoute: new bot, new plugin on a bot, the default, repeats, other entrie
   expect(addRoute('@bot_a=sn*,ci', 'bot_a', 'rs')).toBe('@bot_a=sn*,ci,rs')
   expect(addRoute('@bot_b=x; broken entry', 'bot_a', 'sn')).toBe('@bot_b=x; broken entry; @bot_a=sn')
   expect(addRoute('@bot_a=sn\n@bot_b=x', 'bot_b', 'y')).toBe('@bot_a=sn; @bot_b=x,y')
+})
+
+
+// ── Sending through bots.env (docs/design/relay-token-file-v1.md, v1.1) ─────────────────────────────
+
+const FILE_ONLY = { enabled: true, notice: 'always', telegramOwnerId: OWNER } as const
+const noticeTokens = (seen: ReturnType<typeof world>): string[] => sentTo(seen).map(one => one.token)
+
+// Guards: a person who put their bot in bots.env gets no notices until they paste the same token a second time into /plugin configure.
+test('outgoing notice with only bots.env set goes out on that bot', { plugins, options: FILE_ONLY }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  seen.files.set(`${DIR}/bots.env`, `@default_bot=${TOKEN}\n`)
+  await lead($, seen)
+  await hubNotify($, { level: 'info', title: 'hello from the file' })
+  await seen.clock.advance(100)
+  expect(sentTo(seen).map(one => [one.token, one.text.split('\n')[1]])).toEqual([[TOKEN, '🔔 hello from the file']])
+  const status = await relay($, 'status')
+  expect(status).toContain('sends notices: @default_bot (bots.env)')
+  noToken(status)
+})
+
+// Guards: a bot in bots.env takes over notices that a set option (the default or a project's bot) already sends.
+test('options still win: telegramToken sends, not the bots.env bot', { plugins, options: { ...FILE_ONLY, telegramToken: PROJECT_TOKEN } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  seen.files.set(`${DIR}/bots.env`, `@default_bot=${TOKEN}  # notices\n`)
+  await lead($, seen)
+  await hubNotify($, { level: 'info', title: 'hello' })
+  await seen.clock.advance(100)
+  expect(await relay($, 'test')).toBe('Sent a test message through @shop_bot.')
+  expect(noticeTokens(seen)).toEqual([PROJECT_TOKEN, PROJECT_TOKEN])
+  expect(await relay($, 'status')).toContain('sends notices: @shop_bot (telegramToken)')
+})
+
+// Guards: with several bots in the file, notices go out through a bot the person did not choose, or the choice is never shown.
+test('two bots, notices bot marked: notices go out on the marked one, and status says which', { plugins, options: FILE_ONLY }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  seen.files.set(`${DIR}/bots.env`, `@default_bot=${TOKEN}\n@memory_bot=${INBOX_TOKEN}  # notices\n`)
+  await lead($, seen)
+  await hubNotify($, { level: 'info', title: 'hello' })
+  await seen.clock.advance(100)
+  expect(noticeTokens(seen)).toEqual([INBOX_TOKEN])
+  expect(await relay($, 'status')).toContain('sends notices: @memory_bot (bots.env)')
+  // Unmarked, the first bot sends; a second mark is named by its line, never quoted.
+  expect(parseTokenFile(`@a=${TOKEN}\n@b=${INBOX_TOKEN}\n`).notices).toBe(TOKEN)
+  const twice = parseTokenFile(`@a=${TOKEN} # notices\n@b=${INBOX_TOKEN} #notices\n`)
+  expect([twice.notices, twice.tokens, twice.problems]).toEqual([TOKEN, [TOKEN, INBOX_TOKEN], ['bots.env line 2 is marked # notices too (the first mark counts)']])
+})
+
+// Guards: with no bot anywhere, relay sends nowhere silently or answers with something new and unclear.
+test('no bots and no options: the same clear refusal as today', { plugins, options: FILE_ONLY }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  await start($)
+  expect(await relay($, 'test')).toBe('No token is set: run /relay setup.')
+  expect(seen.tg.sent).toEqual([])
+})
+
+// Guards: DJ's journey: the bot in bots.env, /relay inbox says ready, then /relay test still refuses (no token, or no owner id until a restart).
+test('/relay inbox with only bots.env says which bot receives and which sends, then /relay test reaches the saved owner id', { plugins, options: { enabled: true, telegramOwnerId: '' } }, async ($, on) => {
+  const seen = world(on)
+  fakeHub(on)
+  seen.files.set(`${DIR}/bots.env`, `@default_bot=${TOKEN}\n`)
+  seen.answers.push('Yes')
+  say(seen, { from: STRANGER, text: 'hi bot', name: 'Alex' })
+  await lead($, seen)
+  const out = await relay($, 'inbox second-nature')
+  expect(out.split('\n')[0]).toBe('ready: @default_bot -> second-nature')
+  expect(out).toContain('Receives: @default_bot → second-nature')
+  expect(out).toContain('Sends notices: @default_bot (bots.env); /relay test sends one now.')
+  expect(await relay($, 'test')).toBe('Sent a test message through @default_bot.')
+  expect(sentTo(seen, STRANGER).map(one => one.token)).toEqual([TOKEN])
+  noToken([out, ...seen.logs.map(log => log.text)].join('\n'))
 })

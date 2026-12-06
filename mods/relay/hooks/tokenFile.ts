@@ -4,7 +4,10 @@
 export const TOKEN_FILE = 'bots.env'
 
 /** What `/relay inbox new` writes when the file is missing: comments only, no token. */
-export const TOKEN_FILE_TEMPLATE = ['# One line per bot:  @bot_name=token', ''].join('\n')
+export const TOKEN_FILE_TEMPLATE = ['# One line per bot:  @bot_name=token', '# Several bots? End the line of the one that sends notices with:  # notices', ''].join('\n')
+
+/** The trailing comment that marks the bot notices go out through (v1.1): a space, #, then the word. */
+const NOTICES_MARK = /^notices\b/i
 
 /** Telegram's token shape: digits, a colon, then letters, digits, _ and -. */
 const TOKEN = /^\d{5,}:[\w-]{20,}$/
@@ -14,18 +17,26 @@ const TOKEN = /^\d{5,}:[\w-]{20,}$/
  * A bare token on its own line is accepted too; a label before = is only for the person's eyes (the bot's own name
  * comes from Telegram).
  */
-export function parseTokenFile(text: string): { tokens: string[]; problems: string[] } {
+export function parseTokenFile(text: string): { tokens: string[]; problems: string[]; notices: string } {
   const tokens: string[] = []
   const problems: string[] = []
+  const marked: string[] = []
   text.split(/\r?\n/).forEach((raw, index) => {
-    const line = raw.trim()
-    if (line === '' || line.startsWith('#')) return
+    const trimmed = raw.trim()
+    if (trimmed === '' || trimmed.startsWith('#')) return
+    // A token holds no space or #, so " #" starts the line's comment (v1.1: "# notices" marks the sending bot).
+    const hash = trimmed.search(/\s#/)
+    const line = hash < 0 ? trimmed : trimmed.slice(0, hash).trim()
+    const comment = hash < 0 ? '' : trimmed.slice(hash).trim().replace(/^#+/, '').trim()
     const cut = line.indexOf('=')
     const token = (cut >= 0 ? line.slice(cut + 1) : line).trim()
     if (!TOKEN.test(token)) return void problems.push(`bots.env line ${index + 1} is not @bot_name=token (skipped)`)
     if (!tokens.includes(token)) tokens.push(token)
+    if (!NOTICES_MARK.test(comment)) return
+    if (marked.length > 0 && !marked.includes(token)) problems.push(`bots.env line ${index + 1} is marked # notices too (the first mark counts)`)
+    marked.push(token)
   })
-  return { tokens, problems }
+  return { tokens, problems, notices: marked[0] ?? tokens[0] ?? '' }
 }
 
 /** `telegramInboxTokens` (comma-separated) with the file's tokens added once. */
