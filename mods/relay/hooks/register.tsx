@@ -1136,15 +1136,18 @@ async function checkOne($: EngineInterface, rt: Runtime, bot: Bot): Promise<void
   }
 }
 
+/** What a switched-on item means, in the person's words. */
+const plain = (item: string): string => (item === 'relay' ? 'relay itself' : item === 'result messages' ? 'messages from your plugins' : item === 'results only (Claude finished off)' ? 'only results in this chat (Claude\'s own "finished" messages are off)' : item)
+
 /** The two lines /relay inbox and /relay setup end with: which bots receive and which bot sends notices (token file v1.1). */
 async function whoSendsLines($: EngineInterface, rt: Runtime): Promise<string[]> {
-  const receives = rt.inbox.routes.length === 0 ? 'Receives: no bot yet (/relay inbox <plugin>)' : `Receives: ${rt.inbox.routes.map(one => `@${one.bot} → ${one.plugins.join(', ')}`).join('; ')}`
+  const receives = rt.inbox.routes.length === 0 ? 'No bot reads your messages yet: run /relay inbox <plugin>.' : `Bots I read: ${rt.inbox.routes.map(one => `@${one.bot} (for ${one.plugins.join(', ')})`).join('; ')}.`
   const sender = homeBot(rt)
-  if (sender === undefined) return [receives, `Sends notices: no bot (put one in ${TOKEN_FILE}: /relay inbox new says where)`]
+  if (sender === undefined) return [receives, `Nothing can send to your phone yet: put a bot token in ${TOKEN_FILE} (/relay inbox new says where).`]
   await checkOne($, rt, sender)
   const name = sender.name || `a bot Telegram ${sender.state === 'rejected' ? 'rejected' : 'did not answer yet'}`
-  const next = !rt.settings.enabled ? 'relay is off (enabled = false): /relay inbox <plugin> turns it on.' : ownerOf(rt, sender) === '' ? 'once your Telegram id is set.' : '/relay test sends one now.'
-  return [receives, `Sends notices: ${name} (${fromWhere(sender)}); ${next}`]
+  const next = !rt.settings.enabled ? 'Relay is off: /relay inbox <plugin> turns it on.' : ownerOf(rt, sender) === '' ? 'They start once your Telegram id is set.' : 'Try it now: /relay test'
+  return [receives, `Messages from your plugins arrive from ${name}. ${next}`]
 }
 
 /** Adds the tokens in relay's bots.env to the inbox bots (the plugin options stay as they were). Problems name a line, never a token. */
@@ -1508,9 +1511,9 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
   }
   return [
     `ready: @${bot.name} -> ${plugin}`,
-    ...(turned.length > 0 ? [`Turned on: ${turned.join(', ')}`] : []),
-    `Messages you send @${bot.name} are collected every ${rt.inbox.collectMinutes} minutes, even with no session open.`,
-    'A session that is already open starts reading the new setup when it restarts.',
+    ...(turned.length > 0 ? [`I switched on for you: ${turned.map(plain).join(', ')}.`] : []),
+    `What you send @${bot.name} goes to ${plugin}. It is saved every ${rt.inbox.collectMinutes} minutes, even when no Claude chat is open.`,
+    'Chats that are already open pick this up when you restart them.',
     ...(await whoSendsLines($, rt)),
   ].join('\n')
 }

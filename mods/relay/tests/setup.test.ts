@@ -23,7 +23,7 @@ test('/relay inbox: one yes to "is this you", then the id, the route and the sch
   const out = await relay($, 'inbox second-nature')
   expect(questionsOf(seen.asked)).toEqual(['Is this you: Alex (555)?'])
   expect(seen.configs).toEqual([{ key: 'relay.telegramOwnerId', value: STRANGER }, { key: 'relay.inboxRoutes', value: '@default_bot=second-nature' }, { key: 'relay.result', value: 'always' }])
-  expect(out.split('\n').slice(0, 2)).toEqual(['ready: @default_bot -> second-nature', 'Turned on: result messages'])
+  expect(out.split('\n').slice(0, 2)).toEqual(['ready: @default_bot -> second-nature', 'I switched on for you: messages from your plugins.'])
   expect(seen.processes.some(run => run.argv[0] === 'launchctl' || run.argv[0] === 'systemctl' || run.argv[0] === 'schtasks')).toBe(true)
   expect(seen.files.has(`${HOME}/Library/LaunchAgents/com.plugboard.relay-collect.plist`) || [...seen.files.keys()].some(path => path.includes('plugboard-relay-collect') || path.includes('relay-collect'))).toBe(true)
   noToken([out, ...seen.logs.map(log => log.text), JSON.stringify(seen.configs)].join('\n'))
@@ -38,7 +38,7 @@ test('/relay inbox run again with the owner and route known: no question, nothin
   expect(seen.asked).toEqual([])
   expect(seen.configs).toEqual([])
   expect(out.split('\n')[0]).toBe('ready: @default_bot -> second-nature')
-  expect(out).not.toContain('Turned on')
+  expect(out).not.toContain('I switched on')
 })
 
 // Guards: a route is replaced by the new one, so the first plugin stops receiving.
@@ -193,8 +193,8 @@ test('/relay inbox with only bots.env says which bot receives and which sends, t
   await lead($, seen)
   const out = await relay($, 'inbox second-nature')
   expect(out.split('\n')[0]).toBe('ready: @default_bot -> second-nature')
-  expect(out).toContain('Receives: @default_bot → second-nature')
-  expect(out).toContain('Sends notices: @default_bot (bots.env); /relay test sends one now.')
+  expect(out).toContain('Bots I read: @default_bot (for second-nature).')
+  expect(out).toContain('Messages from your plugins arrive from @default_bot. Try it now: /relay test')
   expect(await relay($, 'test')).toBe('Sent a test message through @default_bot.')
   expect(sentTo(seen, STRANGER).map(one => one.token)).toEqual([TOKEN])
   noToken([out, ...seen.logs.map(log => log.text)].join('\n'))
