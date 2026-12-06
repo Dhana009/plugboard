@@ -1280,7 +1280,7 @@ async function onSessionEnd($: EngineInterface, rt: Runtime): Promise<void> {
 // ── /relay ───────────────────────────────────────────────────────────────────────────────────────────
 
 const USAGE = [
-  '/relay inbox         set up the inbox in a few questions (/relay inbox <plugin> for one plugin, /relay inbox new for another bot, /relay inbox remove @bot for a bot you deleted)',
+  '/relay inbox         set up the inbox in a few questions (/relay inbox <plugin> for one plugin, /relay inbox new for another bot, /relay inbox remove @bot for a bot you deleted, /relay inbox <plugin> @bot to link a plugin to a named bot)',
   '/relay setup         find your user id and check the bot',
   '/relay status        each bot, the leader, the last messages sent and held, the inbox',
   '/relay test          send a test message',
@@ -1442,8 +1442,13 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
   const routed = (name: string): InboxRoute | undefined => routeOf(rt.inbox.routes, name)
   let bot = bots[0]
   const given = args.trim().split(/\s+/)[0] ?? ''
+  // A bot named after the plugin (/relay inbox second-nature @my_bot) is the one to use, even when the plugin is already on another bot.
+  const named = (args.trim().split(/\s+/)[1] ?? '').replace(/^@/, '').toLowerCase()
   const already = given === '' ? [] : bots.filter(one => routed(one.name)?.plugins.includes(given))
-  if (already.length === 1) bot = already[0]
+  if (named !== '') {
+    bot = bots.find(one => one.name.toLowerCase() === named)
+    if (bot === undefined) return `relay inbox: @${named} is not one of your bots (${bots.map(one => '@' + one.name).join(', ')}), nothing was changed.`
+  } else if (already.length === 1) bot = already[0]
   else if (bots.length > 1) {
     const picked = await ask('Which bot should collect your messages?', [...bots.slice(0, 3).map(one => `@${one.name}`), 'A new bot'])
     if (picked === undefined) return 'relay inbox: no answer, nothing was changed.'
