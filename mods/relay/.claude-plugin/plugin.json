@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "0.5.0",
+  "version": "0.5.2",
   "description": "Reaches you on your phone (Telegram first) when an agent in any project needs you: a permission waiting at the keyboard, questions, blocks, finished jobs and plugins' notices, each kind off until you turn it on. As an inbox, it collects what you send your bots (text, links, voice, photos, files) for the plugins that asked, with no chat open.",
   "author": {
     "name": "Dhana009",
