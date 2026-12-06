@@ -1,8 +1,11 @@
 // relay's contract: the types its parts share and the event it publishes. Self-contained, types only.
 // A plugin never needs these to send: it calls the hub's `hubNotify` (README, "The contract").
 
-/** The five kinds of message the owner switches on and off (requirements R14). */
-export type RelayKind = 'permission' | 'blocked' | 'question' | 'done' | 'notice'
+/**
+ * The kinds of message the owner switches on and off (requirements R14). `result` is a plugin's report (a topic ending
+ * in .result, .finished or .failed); `done` is Claude Code's own "finished" or "stopped on an error" (relay-phone-v1).
+ */
+export type RelayKind = 'permission' | 'blocked' | 'question' | 'done' | 'result' | 'notice'
 
 /** One kind's switch: never, always, or only while the hub says the owner is away. */
 export type RelayRule = 'off' | 'always' | 'away'
@@ -91,6 +94,8 @@ export type RelayItem = {
   about: string | null
   /** The app's id of the message this one replies to, or null. */
   reply_to: string | null
+  /** The hub notice id the message it replies to carried (a plugin's notice relay sent), or null. Added in relay 0.5.0 (relay-phone-v1, 13). */
+  notice?: string | null
 } & { [app: string]: unknown }
 
 /** One line of `mail/<plugin>.jsonl` (and `mail/_unsorted.jsonl`): an item, by its key and its folder. */

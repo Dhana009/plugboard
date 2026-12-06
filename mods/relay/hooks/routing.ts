@@ -17,6 +17,8 @@ export type SessionInfo = {
   waiting: string[]
   /** The plugin each sent message carried (`sentKey` → the notice's source): the inbox sorts a reply to it there. */
   sources?: Record<string, string>
+  /** The hub notice each sent message carried (`sentKey` → the notice's id): a reply to it names that notice (relay-phone-v1, 13). */
+  notices?: Record<string, string>
 }
 
 /** How a sent message is remembered: two bots can both have message 501 in the owner's chat. */

@@ -72,6 +72,8 @@ export type Context = {
   tagsOf: (plugin: string) => readonly string[]
   /** The plugin whose notice relay sent as this message, when it was one (rule 1). */
   sourceOf: (messageId: string) => string | undefined
+  /** The hub notice id that message carried, when relay sent it as a plugin's notice (relay-phone-v1, 13). */
+  noticeOf?: (messageId: string) => string | undefined
   /** Whether this reader still holds the bot's lease: read back before every write for the bot. */
   isMine: () => Promise<boolean>
 }
@@ -255,7 +257,8 @@ export async function takeMessage(ctx: Context, up: RelayUpdate, first?: number)
     }
   }
   const about = aboutOf(up, at, state.entries, inbox.aboutMs)
-  const item: RelayItem = itemOf({ up, bot: reader.key, botName: reader.name, app: reader.adapter.id, at, file, fileName, fileError, about })
+  const notice = up.replyTo === undefined ? null : (ctx.noticeOf?.(up.replyTo) ?? null)
+  const item: RelayItem = itemOf({ up, bot: reader.key, botName: reader.name, app: reader.adapter.id, at, file, fileName, fileError, about, notice })
   await guard(ctx)
   const isNew = await writeOnce(io, `${folder}/${ITEM_FILE}`, `${JSON.stringify(item, null, 2)}\n`)
   const entry: Entry = { id: up.key, key, path: folder, messageId: up.messageId, chat: up.chat, kind: item.kind, at, plugins: [] }

@@ -26,8 +26,65 @@ export const oneLine = (text: string, max: number): string => {
   return flat.length > max ? `${flat.slice(0, Math.max(1, max - 1))}…` : flat
 }
 
-/** Shortens a long text, saying it was cut. */
-export const cap = (text: string, max = TEXT_KEEP): string => (text.length <= max ? text : `${text.slice(0, max - 14).trimEnd()} …(truncated)`)
+/**
+ * Shortens a long text, saying it was cut: at the last line break or space before the limit, never inside a word
+ * (a word longer than the last 200 characters is cut where it stands).
+ */
+export function cap(text: string, max = TEXT_KEEP): string {
+  if (text.length <= max) return text
+  const room = text.slice(0, max - 14)
+  const gap = Math.max(room.lastIndexOf('\n'), room.lastIndexOf(' '))
+  return `${(gap >= room.length - 200 && gap > 0 ? room.slice(0, gap) : room).trimEnd()} …(truncated)`
+}
+
+/**
+ * Markdown as plain text for a phone (docs/design/relay-phone-v1.md, a): Telegram shows a message with no parse mode
+ * as written, so every mark would show. Emphasis, code spans, fences, headings, quotes and rules lose their marks;
+ * `[text](url)` becomes `text url`; a list item's dash becomes "•"; a table row becomes its cells joined by " · ".
+ * Line breaks stay; `snake_case` and a lone `*` stay as written.
+ */
+export function plain(text: string): string {
+  const out: string[] = []
+  let isFence = false
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    if (/^\s*(```|~~~)/.test(raw)) {
+      isFence = !isFence
+      continue
+    }
+    if (isFence) {
+      out.push(raw)
+      continue
+    }
+    if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(raw)) continue
+    if (/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(raw) && raw.includes('-') && raw.includes('|')) continue
+    let line = raw
+      .replace(/^\s{0,3}#{1,6}\s+/, '')
+      .replace(/\s+#+\s*$/, '')
+      .replace(/^(\s*)(?:>\s?)+/, '$1')
+      .replace(/^(\s*)[-*+]\s+(?:\[[ xX]\]\s+)?/, '$1• ')
+    if (/^\s*\|.*\|\s*$/.test(line)) line = line.trim().slice(1, -1).split('|').map(cell => cell.trim()).join(' · ')
+    out.push(inline(line))
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+/** The marks inside one line: code spans first (their text is kept as written), then links, then emphasis. */
+function inline(line: string): string {
+  const spans: string[] = []
+  const held = line.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_all, _ticks: string, code: string) => {
+    spans.push(code.trim() === '' ? code : code.trim())
+    return `\u0000${spans.length - 1}\u0000`
+  })
+  const linked = held
+    .replace(/!?\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (_all, words: string, url: string) => (words.trim() === '' || words.trim() === url ? url : `${words.trim()} ${url}`))
+    .replace(/<(https?:\/\/[^>\s]+)>/g, '$1')
+  const bare = linked
+    .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '$2')
+    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '$1')
+    .replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![\w*])/g, '$1$2')
+    .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, '$1$2')
+  return bare.replace(/\u0000(\d+)\u0000/g, (_all, index: string) => spans[Number(index)] ?? '')
+}
 
 /** Who sent a message: the project, the session and the chat's title when it has one (R2). */
 export type Where = { project: string; session: string; title?: string }
@@ -52,15 +109,22 @@ export function pickTitle(transcript: string): string | undefined {
   return last(/"customTitle":"((?:[^"\\]|\\.)*)"/g) ?? last(/"aiTitle":"((?:[^"\\]|\\.)*)"/g)
 }
 
-const GLYPH: Record<RelayKind, string> = { permission: '🔐', blocked: '⛔', question: '❓', done: '✅', notice: '🔔' }
+const GLYPH: Record<RelayKind, string> = { permission: '🔐', blocked: '⛔', question: '❓', done: '✅', result: '✅', notice: '🔔' }
 
-/** A plugin's notice, as the hub handed it (title, body, link, which plugin). */
-export function noticeText(kind: RelayKind, notice: { level: string; title: string; body?: string; url?: string; source: string; topic?: string }, where: Where): string {
-  const isFailure = kind === 'done' && (notice.level === 'error' || notice.level === 'critical' || (notice.topic ?? '').endsWith('.failed'))
+/** A link a phone can open: http or https only. A file path on the computer opens nothing there (relay-phone-v1, 6). */
+export const isWebLink = (url: string): boolean => /^https?:\/\/\S+$/i.test(url.trim())
+
+/**
+ * A plugin's notice, as the hub handed it: `from <plugin>`, then the glyph and title, the body, and the link when a
+ * phone can open it (relay-phone-v1, 5 and 6). The project and chat title are for Claude's own moments only.
+ */
+export function noticeText(kind: RelayKind, notice: { level: string; title: string; body?: string; url?: string; source: string; topic?: string }): string {
+  const isFailure = (kind === 'result' || kind === 'done') && (notice.level === 'error' || notice.level === 'critical' || (notice.topic ?? '').endsWith('.failed'))
   const glyph = isFailure ? '❌' : notice.level === 'critical' ? '🚨' : GLYPH[kind]
-  const lines = [`${label(where)} · from ${notice.source}`, `${glyph} ${notice.title}`]
-  if (notice.body !== undefined && notice.body.trim() !== '') lines.push(cap(notice.body.trim()))
-  if (notice.url !== undefined && notice.url !== '') lines.push(notice.url)
+  const lines = [`from ${notice.source}`, `${glyph} ${plain(notice.title)}`]
+  const body = plain(notice.body ?? '')
+  if (body !== '') lines.push(cap(body))
+  if (notice.url !== undefined && isWebLink(notice.url)) lines.push(notice.url.trim())
   return lines.join('\n')
 }
 
@@ -88,7 +152,7 @@ export function detailOf(input: unknown): string {
 export const permissionText = (tool: string, detail: string, where: Where): string =>
   [label(where), `${GLYPH.permission} Claude asks to use ${tool}`, ...(detail === '' ? [] : [detail])].join('\n')
 
-/** Claude Code's own moments: a permission or input waited on, blocked, a long turn done, a turn failed (R21). */
+/** Claude Code's own moments: a permission or input waited on, blocked, a long turn done, a turn failed (R21), as plain text (relay-phone-v1, a). */
 export function claudeText(moment: 'permission' | 'blocked' | 'question' | 'done' | 'failed', text: string, where: Where): string {
   const head = {
     permission: `${GLYPH.permission} Claude needs your OK at the keyboard`,
@@ -97,7 +161,8 @@ export function claudeText(moment: 'permission' | 'blocked' | 'question' | 'done
     done: `${GLYPH.done} Claude finished`,
     failed: '❌ Claude stopped on an error',
   }[moment]
-  return [label(where), head, ...(text.trim() === '' ? [] : [cap(text.trim())])].join('\n')
+  const body = plain(text)
+  return [label(where), head, ...(body === '' ? [] : [cap(body)])].join('\n')
 }
 
 /** What the chat says back to the owner. */
