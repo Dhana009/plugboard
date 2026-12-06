@@ -95,3 +95,8 @@ describe('names', () => {
     expect(noticeLine({ level: 'info', source: 'speak-summary', title: '🔇 speak-summary: cannot speak here …' })).toBe('ℹ speak-summary: 🔇 cannot speak here …')
   })
 })
+
+// Guards: a plugin writes **Why:** for bold on the phone (relay 0.6.0) and the toast shows the stars to the person.
+test('a toast shows a notice\'s **bold** words without their stars, and keeps every other character', () => {
+  expect(noticeLine({ level: 'success', source: 'search-once', title: '**AI briefing**: 2 picks', body: '**Why:** it is 2 * 3 `fast`' })).toBe('✓ search-once: AI briefing: 2 picks — Why: it is 2 * 3 `fast`')
+})

@@ -12,7 +12,12 @@ it keeps every promise of [relay-token-file-v1.md](relay-token-file-v1.md) and t
 owner's phone over Telegram, and collects what the owner sends their bots (the *inbox*). A *notice* is what a plugin
 sends through the hub's `hubNotify`; *Claude's own moments* are the messages relay makes itself (a permission waited
 on, a question, blocked, a long turn finished, a turn failed). A *kind* is one of relay's switches (`off`, `always`,
-`away`). *DJ* is plugboard's owner; his words are quoted as written.
+`away`). *DJ* is plugboard's owner; his words are quoted as written. *The hub* is plugboard's `mods-hub`, which
+routes every plugin's notice to the toast and to channels such as relay's (`mods/mods-hub/README.md`). *search-once*
+is DJ's research plugin, which sends his daily briefing through the hub. *R1* to *R23* are relay's numbered
+requirements, each guarded by the test of that name in `mods/relay/tests/relay.test.ts` (R2: a message says which chat
+it came from; R8: a permission's text is shown exactly as written). *The inbox contract v1* and its sorting rules
+(*inbox rule 1*: a reply goes to the plugin whose message it answers) are in [relay-inbox-v1.md](relay-inbox-v1.md).
 
 **The problem.** DJ read his briefing bot's chat on his phone, 2026-12-06: "The formatting is not good. You're showing
 stars, all these things. How do I understand? Give very neat formatting, follow the standards... If you are sending
@@ -61,7 +66,8 @@ permission's text (R8: it is shown exactly as written, marks and all).
    its `|---|` line is dropped. `snake_case_words` and a lone `*` or `2 * 3` are left alone.
 3. **Lines kept.** Line breaks stay; three or more blank lines become one blank line.
 4. **Cut cleanly.** A text longer than `TEXT_KEEP` (3,000 characters) is cut at the last line break or space before
-   the limit (not inside a word), and ends ` …(truncated)` as before.
+   the limit (not inside a word), and ends ` …(truncated)` as before. When the last 200 characters before the limit
+   hold no space or line break (a long address, a block of base64), the text is cut at the limit where it stands.
 
 ### b) A plugin's notice: a short first line, links a phone can open
 
@@ -148,9 +154,10 @@ be escaped and one miss makes Telegram refuse the whole message; plain text neve
 
 Added 2026-12-06. DJ, reading search-once briefings on his phone: "Have some spacing... You can have the **text**...
 highlighting something", and "You don't need 'from search-once' in every message; you can be in one line". He chose
-format A of `~/.claude/say-it-once/message-formats.html`: bold labels and titles, blank lines between items, a link on
-the last line, plain text otherwise. Every promise of v1 holds, except promise 5's "every notice starts `from
-<plugin>`", now kept on a burst's first message (15); `senderLineMinutes 0` gives v1's behaviour back.
+format A of four mock-ups he was shown (`~/.claude/say-it-once/message-formats.html`, on his computer only): each
+message has a bold title and bold labels such as **Why:**, a blank line between items, the link on its last line,
+and plain text otherwise. Every promise of v1 holds, except promise 5's "A plugin's notice starts `from <plugin>`,
+nothing more", now true of a burst's first message only (15); `senderLineMinutes 0` gives v1's behaviour back.
 
 14. **Bold.** A balanced `**word**` in a message's text arrives as real Telegram bold: `plain()` turns the pair into
     two private-use marks (U+E000, U+E001; any found in the input are dropped first), which pass masking and cutting
@@ -172,13 +179,21 @@ the last line, plain text otherwise. Every promise of v1 holds, except promise 5
     session's record and takes the newest, so a restart or a second session keeps the burst. Coarse clocks
     (Windows): two newest records with the same time and different senders, or a time ahead of now, show the line.
     A held message is logged with its sender line.
-16. **Other channels.** relay only formats its own channel. The hub's toast and terminal line show a notice's title
-    and body as the hub has them; relay changes nothing there (see the note in the hub's README when it strips marks).
+16. **Other channels.** relay formats only its own channel. The hub's toast line (`noticeLine`, mods-hub 1.2.3)
+    takes the `**` out, and only that, so the toast shows the words without stars; what the hub keeps and hands to
+    channels still holds them (17).
 17. **The path.** The hub hands title and body to relay with `**` pairs as the plugin wrote them: it folds the
     title's whitespace to one line, masks secrets and cuts the body to its own limit (a cut pair is then only
     stripped). relay's step is the only one that reads them.
 
-Tests (`tests/bold.test.ts`), one per harm: stars shown instead of bold, and bold shifted after emoji and non-Latin
+Cross-cutting, for v1.1. *Privacy:* what leaves the computer is unchanged: the same masked text as v1, now with bold
+spans; the burst record holds a plugin's name and a time, never text. *Observability:* `/relay status` shows each
+sent and held message with its sender line as it went out; a malformed `lastSent` record is dropped and the line
+shown. *Untrusted input:* v1.1 reads nothing new from the phone; replies stay data for the plugin that reads them, as
+in the inbox contract. *The owner's files:* relay writes only under `~/.claude/plugboard/relay/` and changes nothing
+else; the hub change touches only the toast's text.
+
+Tests (`tests/bold.test.ts`; the toast in `mods/mods-hub/tests/router.test.ts`), one per harm: stars shown instead of bold, and bold shifted after emoji and non-Latin
 text; a no-star message changed or sent with `parse_mode`; a cut inside a bold span or an entity past the text; the
 sender line missing on a burst's first message, repeated inside one, or missing after another sender; a restart
 losing the burst; `0` and a coarse clock dropping the line.

@@ -144,10 +144,14 @@ export function route(input: Pick<ModsNotifyInput, 'level' | 'audience' | 'kind'
   return { toast, channels: targets, held: false, ...(reasons.length > 0 ? { reason: reasons.join(', ') } : {}) }
 }
 
-/** The toast line of a notification: `✓ ci-watch: CI passed — main · 3m`. */
+/**
+ * The toast line of a notification: `✓ ci-watch: CI passed — main · 3m`. A plugin's `**bold**` stars (relay shows
+ * them as bold on the phone, relay 0.6.0) are taken out here, and only they: a toast has no bold, so it shows the words.
+ * What the hub keeps and hands to its channels still holds the stars.
+ */
 export function noticeLine(notice: { level: ModsLevel; source: string; title: string; body?: string }): string {
   const body = notice.body === undefined || notice.body === '' ? '' : ` — ${notice.body}`
-  return `${GLYPH[notice.level]} ${notice.source}: ${withoutSource(notice.title, notice.source)}${body}`.slice(0, 300)
+  return `${GLYPH[notice.level]} ${notice.source}: ${withoutSource(notice.title, notice.source)}${body}`.replace(/\*\*/g, '').slice(0, 300)
 }
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
