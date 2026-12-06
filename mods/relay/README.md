@@ -59,6 +59,7 @@ All of them are in `/config` under relay, and on the hub's Home tab. Every kind 
 | `result` | A plugin reports a result (a topic ending in `.result`, `.finished` or `.failed`), such as a briefing. Default `same as done`: it follows `done` until set, so older settings keep working. `/relay inbox <plugin>` sets it to `always`. | `always` |
 | `notice` | Any other notice a plugin sends through the hub. | `off` |
 | `doneAfterSeconds` | A turn shorter than this sends no "done" message (a failed turn always does). Default `60`. | `300` |
+| `senderLineMinutes` | A plugin's notice starts `from <plugin>` on its first message to a chat; its next messages within this many minutes of the one before leave it off. Another plugin's message or Claude's own moment in between brings it back. `0`: on every message, as before 0.6.0. Default `10`. | `0` |
 | `feedback` | 👍, 👎 and 📝 Note under plugins' notices. Notes and reactions are saved either way. Default off. | `true` |
 | `telegramToken` | The default bot's token, for every project. Secret. | `7212345678:AAH3k...` |
 | `telegramProjectTokens` | Bots for some projects: `<folder>=<token>` pairs, comma-separated. A session whose folder is inside one uses that bot; every other session uses the default. On Windows a folder is written `C:\\Users\\dana\\shop` or `C:/Users/dana/shop`, in any case. Secret. | `/Users/dana/shop=7311111111:AAF...,/Users/dana/blog=7322222222:AAG...` |
@@ -111,7 +112,7 @@ await hubNotify($, { level: 'error', title: 'Nightly import failed', topic: 'x.i
 await hubNotify($, { level: 'info', title: 'Index rebuilt', body: '1,204 files' })                          // notice
 ```
 
-Every message is plain text: Markdown marks (`**`, backticks, `#` headings, `- ` lists, `[text](url)`) are taken out, line breaks kept. Claude Code's own moments start with `[project · chat title]`, so several chats are told apart; a plugin's notice starts with `from <plugin>` only. A notice's `url` is shown only when it is an `http` or `https` link (a file path on the computer opens nothing on a phone). See [relay-phone-v1](../../docs/design/relay-phone-v1.md). The contract is tested by
+Every message is plain text: Markdown marks (backticks, `#` headings, `- ` lists, `[text](url)`, `__`, a single `*`) are taken out, line breaks kept. Since 0.6.0 one mark is kept as real formatting: a balanced `**word**` in a title or body arrives **bold** on Telegram, without its stars (an unbalanced or empty `**` is only taken out). Write `**Why:** it is fast` to get a bold label; a plugin that sends no stars sees no change. Claude Code's own moments start with `[project · chat title]`, so several chats are told apart; a plugin's notice starts with `from <plugin>` only, and only on the first message of a burst (`senderLineMinutes`). A notice's `url` is shown only when it is an `http` or `https` link (a file path on the computer opens nothing on a phone). See [relay-phone-v1](../../docs/design/relay-phone-v1.md) and its v1.1. The contract is tested by
 `tests/contract.test.ts`, row by row; a later relay runs that file unchanged.
 
 On the hub's bus relay publishes `channel.inbound` (each reply, masked), `approval.answered` (each tap) and
@@ -306,7 +307,7 @@ Only files under `~/.claude/plugboard/relay/`, one writer per file:
 
 | File | Holds |
 |---|---|
-| `sessions/<session>.json` | each session's heartbeat, project name, the ids of the messages it sent, the permission requests it waits on |
+| `sessions/<session>.json` | each session's heartbeat, project name, the ids of the messages it sent, the permission requests it waits on, and the last message it sent to each chat and from which plugin (`lastSent`, for one sender line per burst; read by the next session too, so it survives a restart) |
 | `lease-<bot>.json` | which session reads that bot's updates |
 | `poll-<bot>.json` | that reader's place in the updates, and up to five ids and names of people who wrote to the bot (for `/relay setup`) |
 | `inbox/<session>/<reader>.jsonl`, `inbox/<session>.done.json` | your replies and taps on their way to a session, and how far it has read them |

@@ -31,7 +31,9 @@ import {
   STATE_DIR,
   STATUS_SHOWS,
 } from './constants'
-import { SAY, claudeText, mask, noticeText, oneLine, pickTitle } from './format'
+import { SAY, claudeText, mask, noticeText, oneLine, pickTitle, senderLine, unmark } from './format'
+import { chatKey, needsSenderLine, parseLastSent } from './burst'
+import type { LastSent } from './burst'
 import type { Where } from './format'
 import { UNSORTED, doneKeys, isOwnerMessage, joinBase64, localTime, mailKeys, parseItemsState, parsePending, routeTags } from './inbox'
 import type { Entry } from './inbox'
@@ -94,6 +96,8 @@ type Runtime = {
   sources: Record<string, string>
   /** The hub notice each message this session sent carried (its sent key → the notice's id): a reply to it names it (relay-phone-v1, 13). */
   notices: Record<string, string>
+  /** The last message this session sent to each chat, and from whom (relay-phone-v1.1, 15). */
+  lastSent: LastSent
   options: Readonly<Record<string, unknown>>
   problems: string[]
   /** The bots.env token notices go out through when no option applies: the one bot, the one marked # notices, else the first ('' with none). */
@@ -138,6 +142,7 @@ const newRuntime = (options: Readonly<Record<string, unknown>>): Runtime => {
     isCollectRun: false,
     sources: {},
     notices: {},
+    lastSent: {},
     options,
     problems,
     fileSender: '',
@@ -307,7 +312,7 @@ async function writeLines($: EngineInterface, path: string, values: readonly unk
 /** Writes this session's file: its heartbeat, what it sent, what it waits on (read by the leaders). */
 async function saveSelf($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.me === '' || rt.dir === '' || rt.isCollectRun) return
-  const info: SessionInfo = { id: rt.me, project: rt.project, lastSeen: await $.clock.now(), ended: rt.ended, sentIds: rt.sentIds, waiting: [...rt.waiting], sources: rt.sources, notices: rt.notices }
+  const info: SessionInfo = { id: rt.me, project: rt.project, lastSeen: await $.clock.now(), ended: rt.ended, sentIds: rt.sentIds, waiting: [...rt.waiting], sources: rt.sources, notices: rt.notices, lastSent: rt.lastSent }
   await writeJson($, paths.session(rt, rt.me), info)
 }
 
@@ -322,6 +327,7 @@ const asSession = (value: unknown): SessionInfo | null =>
         waiting: Array.isArray(value.waiting) ? value.waiting.map(String) : [],
         ...(isRecord(value.sources) ? { sources: Object.fromEntries(Object.entries(value.sources).filter((pair): pair is [string, string] => typeof pair[1] === 'string')) } : {}),
         ...(isRecord(value.notices) ? { notices: Object.fromEntries(Object.entries(value.notices).filter((pair): pair is [string, string] => typeof pair[1] === 'string')) } : {}),
+        ...(isRecord(value.lastSent) ? { lastSent: parseLastSent(value.lastSent) } : {}),
       }
     : null
 
@@ -339,7 +345,7 @@ async function readSessions($: EngineInterface, rt: Runtime): Promise<SessionInf
 /** Keeps the last lines of this session's log; text is masked and one line. */
 async function log($: EngineInterface, rt: Runtime, entry: Omit<LogEntry, 'at'>): Promise<void> {
   if (rt.dir === '' || rt.me === '' || rt.isCollectRun) return
-  const row: LogEntry = { at: await $.clock.now(), ...entry, text: oneLine(mask(entry.text, tokensOf(rt)), 200) }
+  const row: LogEntry = { at: await $.clock.now(), ...entry, text: oneLine(mask(unmark(entry.text), tokensOf(rt)), 200) }
   const lines = (await readLines($, paths.log(rt))).slice(-(LOG_KEEP - 1))
   await writeLines($, paths.log(rt), [...lines, row])
 }
@@ -382,7 +388,8 @@ async function undelivered($: EngineInterface, rt: Runtime, input: { kind: Relay
   await log($, rt, { dir: 'failed', kind: input.kind, text: input.text, reason })
 }
 
-type Outgoing = { kind: RelayKind; text: string; channel?: string; notice?: string; source?: string; buttons?: readonly RelayButton[] }
+/** `sender`: the plugin a notice is from; its "from <plugin>" line goes in front of `text` on a burst's first message only. */
+type Outgoing = { kind: RelayKind; text: string; channel?: string; notice?: string; source?: string; sender?: string; buttons?: readonly RelayButton[] }
 
 /**
  * Sends one message of a kind, if the switches let it (decide), through the session's bot for that app. Resolves
@@ -391,8 +398,9 @@ type Outgoing = { kind: RelayKind; text: string; channel?: string; notice?: stri
 async function sendOut($: EngineInterface, rt: Runtime, out: Outgoing): Promise<string | undefined> {
   const rule = rt.settings.kinds[out.kind]
   const decision = decide(out.kind, rt.settings, rule === 'away' ? await presence($) : undefined)
+  const withSender = out.sender === undefined ? out.text : `${senderLine(out.sender)}\n${out.text}`
   if (!decision.send) {
-    await log($, rt, { dir: 'held', kind: out.kind, text: out.text, reason: decision.reason })
+    await log($, rt, { dir: 'held', kind: out.kind, text: withSender, reason: decision.reason })
     return undefined
   }
   const bot = out.channel === undefined ? homeBot(rt) : sendingBot(rt, out.channel)
@@ -401,9 +409,14 @@ async function sendOut($: EngineInterface, rt: Runtime, out: Outgoing): Promise<
   if (bot === undefined) return void (await fail(`no token is set (${channel}Token)`))
   const owner = ownerOf(rt, bot)
   if (owner === '') return void (await fail(`no owner id is set (${bot.adapter.id}OwnerId)`))
-  const text = mask(out.text, tokensOf(rt))
+  const chat = chatKey(bot.key, owner)
+  // Every session's record of this chat, its own newest: a restart or a second session still knows the burst (v1.1, 15).
+  const others = out.sender === undefined ? [] : (await readSessions($, rt)).filter(one => one.id !== rt.me).map(one => one.lastSent)
+  const isFirst = out.sender !== undefined && needsSenderLine([...others, rt.lastSent], chat, out.sender, await $.clock.now(), rt.settings.senderLineMs)
+  const text = mask(isFirst ? withSender : out.text, tokensOf(rt))
   const sent = await bot.adapter.send(netOf($), bot.token, owner, text, out.buttons)
   if (!sent.ok || sent.messageId === undefined) return void (await fail(sent.reason ?? 'not sent'))
+  rt.lastSent = { ...rt.lastSent, [chat]: { sender: out.sender ?? '', at: await $.clock.now() } }
   const key = sentKey(bot.key, owner, sent.messageId)
   rt.sentIds = [...rt.sentIds, key].slice(-SENT_KEEP)
   if (out.source !== undefined && out.source !== '') rt.sources = Object.fromEntries([...Object.entries(rt.sources), [key, out.source]].slice(-SENT_KEEP))
@@ -423,7 +436,7 @@ async function flushOutbox($: EngineInterface, rt: Runtime): Promise<void> {
     for (let item = rt.outbox.shift(); item !== undefined; item = rt.outbox.shift()) {
       const kind = kindOf(item.notice)
       const buttons = rt.settings.feedback ? FEEDBACK_BUTTONS.map(([label, value]) => ({ label, data: feedbackData(item.notice.id, value) })) : undefined
-      await sendOut($, rt, { kind, channel: item.channel, notice: item.notice.id, source: item.notice.source, text: noticeText(kind, item.notice), ...(buttons === undefined ? {} : { buttons }) })
+      await sendOut($, rt, { kind, channel: item.channel, notice: item.notice.id, source: item.notice.source, sender: item.notice.source, text: noticeText(kind, item.notice, false), ...(buttons === undefined ? {} : { buttons }) })
     }
   } finally {
     rt.isSending = false

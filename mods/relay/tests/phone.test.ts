@@ -3,7 +3,7 @@
 // link, Claude's own "finished" in the briefing chat, setup steps left to /config, a reply to a briefing item lost.
 import { expect, test } from 'claude-code/testing'
 
-import { cap, isWebLink, plain } from '../hooks/format'
+import { BOLD_CLOSE, BOLD_OPEN, cap, isWebLink, plain, unmark } from '../hooks/format'
 import { kindOf } from '../hooks/kinds'
 import { readSettings } from '../hooks/settings'
 import { DIR, ON, OWNER, STRANGER, TOKEN, lead, pass, relay, say, sentTo, share, world } from './fake'
@@ -52,7 +52,9 @@ const PLAIN = [
 
 // Guards: DJ reads "**login bug**", backticks, "- " and "##" on his phone instead of clean text.
 test('a reply with a heading, bold, a code span, a list, a link and a table arrives as clean text, its lines kept', () => {
-  expect(plain(REPLY)).toBe(PLAIN)
+  expect(unmark(plain(REPLY))).toBe(PLAIN)
+  // relay 0.6.0: the bold is kept as marks the adapter turns into real bold (relay-phone-v1.1, 14).
+  expect(plain(REPLY)).toContain(`${BOLD_OPEN}login bug${BOLD_CLOSE}`)
   expect(plain('[https://a.example](https://a.example) and ![logo](https://a.example/l.png) and __bold__ ~~old~~ _it_')).toBe('https://a.example and logo https://a.example/l.png and bold old it')
   expect(plain('a\n\n\n\nb')).toBe('a\n\nb')
 })
@@ -79,6 +81,7 @@ test('Claude\'s own "finished" goes out as plain text, under its chat label', { 
 })
 
 // Guards: a briefing item starts with "[project · chat] · from plugin" (noise on a phone), or ends with a file path a phone cannot open.
+// relay 0.6.0 (v1.1, 15): the sender line is on the first of a burst only, so the next two leave it off.
 test('a plugin\'s notice starts "from <plugin>", keeps an https link and drops a local path', { plugins, options: { ...ON, notice: 'always', result: 'always' } }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
@@ -89,8 +92,8 @@ test('a plugin\'s notice starts "from <plugin>", keeps an https link and drops a
   await seen.clock.advance(100)
   expect(sentTo(seen).map(one => one.text)).toEqual([
     'from sender\n✅ ai-briefing: 2 picks\n• Tool A\n• Tool B',
-    'from sender\n🔔 Tool A\nWhy: it is fast\nhttps://tool-a.example/post',
-    'from sender\n🔔 Local',
+    '🔔 Tool A\nWhy: it is fast\nhttps://tool-a.example/post',
+    '🔔 Local',
   ])
   expect([isWebLink('https://x.example'), isWebLink('C:\\Users\\dj\\x.md'), isWebLink('~/x.md')]).toEqual([true, false, false])
 })
@@ -107,7 +110,7 @@ test('result on, done off: a plugin\'s result goes out, Claude\'s own "finished"
   await pass(seen, 61_000, 1_000)
   await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'All done.', durationMs: 61_000, isAborted: false } as never)
   await pass(seen, 1_000)
-  expect(sentTo(seen).map(one => one.text.split('\n')[1])).toEqual(['✅ Briefing', '❌ Briefing failed'])
+  expect(sentTo(seen).map(one => one.text.split('\n').find(line => !line.startsWith('from ')))).toEqual(['✅ Briefing', '❌ Briefing failed'])
   expect(await relay($, 'status')).toMatch(/done: \[shop\] ✅ Claude finished All done\. — done is off/)
 })
 

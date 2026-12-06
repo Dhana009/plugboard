@@ -55,7 +55,10 @@ export function fakeHub(on: On, presence: 'here' | 'idle' | 'away' = 'here'): Fa
   return hub
 }
 
-/** The hub's router: each notice the hub routes to a channel is handed to that channel's owner (`mods.deliver`). */
+/**
+ * The hub's router: each notice the hub routes to a channel is handed to that channel's owner (`mods.deliver`). Its
+ * source is `sender`, or the test's `from` (a second plugin speaking in the same chat).
+ */
 export const hubRouter: Plugin = {
   name: 'mods-hub',
   register(on) {
@@ -63,7 +66,7 @@ export const hubRouter: Plugin = {
       const answer = await next(e)
       const routed = 'value' in answer ? answer.value : undefined
       for (const channel of routed?.targets.filter(target => target !== 'toast') ?? []) {
-        await $.mods.deliver({ channel, notice: { ...e, id: routed?.id ?? '', source: 'sender', at: 0, targets: routed?.targets ?? [], held: false } })
+        await $.mods.deliver({ channel, notice: { ...e, id: routed?.id ?? '', source: (e as { from?: string }).from ?? 'sender', at: 0, targets: routed?.targets ?? [], held: false } })
       }
       return answer
     })

@@ -6,7 +6,7 @@ import type { SecretCategory } from './shared/secrets'
 /** What leaves the machine for the owner: secrets, card numbers and IBANs are masked (as Plagemes' telegram-bridge does). */
 const OWNER_KINDS: ReadonlySet<SecretCategory> = new Set(['secrets', 'cards', 'ibans'])
 /** `NAME=value` where NAME holds KEY, TOKEN, SECRET or PASSWORD: masked whatever the value looks like (R17). */
-const NAMED_SECRET = /\b([A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Za-z0-9_]*)(\s*=\s*)("[^"\n]*"|'[^'\n]*'|[^\s"';&|]+)/gi
+const NAMED_SECRET = /\b([A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Za-z0-9_]*)(\s*=\s*)("[^"\n]*"|'[^'\n]*'|[^\s"';&|\uE000\uE001]+)/gi
 export const MASK = '[masked]'
 
 /**
@@ -34,7 +34,52 @@ export function cap(text: string, max = TEXT_KEEP): string {
   if (text.length <= max) return text
   const room = text.slice(0, max - 14)
   const gap = Math.max(room.lastIndexOf('\n'), room.lastIndexOf(' '))
-  return `${(gap >= room.length - 200 && gap > 0 ? room.slice(0, gap) : room).trimEnd()} …(truncated)`
+  return `${closeCut(gap >= room.length - 200 && gap > 0 ? room.slice(0, gap) : room)} …(truncated)`
+}
+
+// ── Bold (relay-phone-v1.1, 14) ──────────────────────────────────────────────────────────────────────
+// plain() turns a balanced `**word**` into these two marks (Unicode private-use characters, which no text of
+// Claude's or a plugin's carries: plain() drops any it finds first). They pass masking and cutting untouched; the
+// adapter turns them into the app's own bold (Telegram: an entity) or drops them. A permission's detail never goes
+// through plain(), so its stars stay as written (R8).
+
+/** Where a bold span starts and ends, in a text plain() made. */
+export const BOLD_OPEN = '\uE000'
+export const BOLD_CLOSE = '\uE001'
+const MARKS = /[\uE000\uE001]/g
+
+/** The text with the bold marks dropped: for the log, a status line, any app that has no bold. */
+export const unmark = (text: string): string => text.replace(MARKS, '')
+
+/**
+ * The text without its marks, and each bold span as an offset and a length in UTF-16 code units (JavaScript's own
+ * string units, which Telegram's entities count too, so an emoji or a non-Latin letter shifts nothing). An opening
+ * mark with no closing one, a closing one with no opening, and an empty span are dropped.
+ */
+export function boldOf(text: string): { text: string; spans: { offset: number; length: number }[] } {
+  const spans: { offset: number; length: number }[] = []
+  let out = ''
+  let start = -1
+  for (const char of text) {
+    if (char === BOLD_OPEN) {
+      if (start < 0) start = out.length
+    } else if (char === BOLD_CLOSE) {
+      if (start >= 0 && out.length > start) spans.push({ offset: start, length: out.length - start })
+      start = -1
+    } else out += char
+  }
+  return { text: out, spans }
+}
+
+/**
+ * The start of a text that was cut, never ending inside a bold span: a span left open is cut off whole (the text
+ * ends before it); when that leaves nothing, the text keeps its words and loses its bold.
+ */
+export function closeCut(head: string): string {
+  const open = head.lastIndexOf(BOLD_OPEN)
+  if (open <= head.lastIndexOf(BOLD_CLOSE)) return head.trimEnd()
+  const before = head.slice(0, open).trimEnd()
+  return unmark(before) === '' ? unmark(head).trimEnd() : before
 }
 
 /**
@@ -46,7 +91,7 @@ export function cap(text: string, max = TEXT_KEEP): string {
 export function plain(text: string): string {
   const out: string[] = []
   let isFence = false
-  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+  for (const raw of unmark(text).replace(/\r\n?/g, '\n').split('\n')) {
     if (/^\s*(```|~~~)/.test(raw)) {
       isFence = !isFence
       continue
@@ -79,10 +124,13 @@ function inline(line: string): string {
     .replace(/!?\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (_all, words: string, url: string) => (words.trim() === '' || words.trim() === url ? url : `${words.trim()} ${url}`))
     .replace(/<(https?:\/\/[^>\s]+)>/g, '$1')
   const bare = linked
-    .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '$2')
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, `${BOLD_OPEN}$1${BOLD_CLOSE}`)
+    .replace(/__(?=\S)([\s\S]*?\S)__/g, '$1')
     .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '$1')
     .replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![\w*])/g, '$1$2')
     .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, '$1$2')
+    // An unbalanced or empty `**` is only stripped (relay-phone-v1.1, 14).
+    .replace(/\*\*/g, '')
   return bare.replace(/\u0000(\d+)\u0000/g, (_all, index: string) => spans[Number(index)] ?? '')
 }
 
@@ -114,14 +162,18 @@ const GLYPH: Record<RelayKind, string> = { permission: '🔐', blocked: '⛔', q
 /** A link a phone can open: http or https only. A file path on the computer opens nothing there (relay-phone-v1, 6). */
 export const isWebLink = (url: string): boolean => /^https?:\/\/\S+$/i.test(url.trim())
 
+/** A plugin notice's first line (relay-phone-v1, 5): kept on the first message of a burst only (v1.1, 15). */
+export const senderLine = (source: string): string => `from ${source}`
+
 /**
- * A plugin's notice, as the hub handed it: `from <plugin>`, then the glyph and title, the body, and the link when a
- * phone can open it (relay-phone-v1, 5 and 6). The project and chat title are for Claude's own moments only.
+ * A plugin's notice, as the hub handed it: `from <plugin>` (unless `withSender` is false), then the glyph and title,
+ * the body, and the link when a phone can open it (relay-phone-v1, 5 and 6). The project and chat title are for
+ * Claude's own moments only.
  */
-export function noticeText(kind: RelayKind, notice: { level: string; title: string; body?: string; url?: string; source: string; topic?: string }): string {
+export function noticeText(kind: RelayKind, notice: { level: string; title: string; body?: string; url?: string; source: string; topic?: string }, withSender = true): string {
   const isFailure = (kind === 'result' || kind === 'done') && (notice.level === 'error' || notice.level === 'critical' || (notice.topic ?? '').endsWith('.failed'))
   const glyph = isFailure ? '❌' : notice.level === 'critical' ? '🚨' : GLYPH[kind]
-  const lines = [`from ${notice.source}`, `${glyph} ${plain(notice.title)}`]
+  const lines = [...(withSender ? [senderLine(notice.source)] : []), `${glyph} ${plain(notice.title)}`]
   const body = plain(notice.body ?? '')
   if (body !== '') lines.push(cap(body))
   if (notice.url !== undefined && isWebLink(notice.url)) lines.push(notice.url.trim())

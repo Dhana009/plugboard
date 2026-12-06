@@ -1,6 +1,6 @@
 # relay on the phone: plain text, short notices, a briefing chat
 
-Written 2026-12-06. Status: v1 built (relay 0.5.0). The contract for what relay's messages look like on a phone and which
+Written 2026-12-06. Status: v1 built (relay 0.5.0); v1.1 built (relay 0.6.0, below). The contract for what relay's messages look like on a phone and which
 switch lets each one out. The code is `mods/relay/hooks/format.ts` (the plain-text pass, the notice's first line),
 `kinds.ts` and `settings.ts` (the `result` kind), `register.tsx` (`/relay inbox` turning on what a plugin needs, a
 reply's notice id). This contract is only ever added to: each version keeps every promise the one before made, and
@@ -143,3 +143,42 @@ be escaped and one miss makes Telegram refuse the whole message; plain text neve
   plugin's mailbox with the notice id and the message it answered; with `done` on, `/relay inbox` asks once, and only a
   yes turns `done` off.
 - **Platforms:** no new path, process or file; CI green on Mac, Linux and Windows before done.
+
+## v1.1: real bold and one sender line per burst (relay 0.6.0)
+
+Added 2026-12-06. DJ, reading search-once briefings on his phone: "Have some spacing... You can have the **text**...
+highlighting something", and "You don't need 'from search-once' in every message; you can be in one line". He chose
+format A of `~/.claude/say-it-once/message-formats.html`: bold labels and titles, blank lines between items, a link on
+the last line, plain text otherwise. Every promise of v1 holds, except promise 5's "every notice starts `from
+<plugin>`", now kept on a burst's first message (15); `senderLineMinutes 0` gives v1's behaviour back.
+
+14. **Bold.** A balanced `**word**` in a message's text arrives as real Telegram bold: `plain()` turns the pair into
+    two private-use marks (U+E000, U+E001; any found in the input are dropped first), which pass masking and cutting
+    untouched; the Telegram adapter strips them and sends `entities: [{ type: 'bold', offset, length }]`, offsets in
+    UTF-16 code units, counted on the text Telegram gets, so emoji and non-Latin text shift nothing. Still no
+    `parse_mode` (the non-goal stands: nothing to escape). Every other mark is stripped as in (a); an unbalanced or
+    empty `**` is only stripped; stars inside a code span or a code block stay as written; a permission's detail
+    never passes `plain()` (R8). A cut (`TEXT_KEEP`, and Telegram's 4,096) never ends inside a bold span: the span
+    it would split is cut off whole, or, when that leaves nothing, the words stay without bold; entities are
+    counted after the cut, so none points past the text. A text with no bold sends no `entities` field (a plugin
+    that sends no stars sees no change).
+15. **One sender line per burst.** A plugin's `from <plugin>` line is on its first message to a chat (a bot and
+    its owner chat) and left off the next ones while each comes less than `senderLineMinutes` (relay's
+    `userConfig`, default 10; `0` = every message) after the chat's last message. The burst ends when that many
+    minutes pass, or when any other message lands in the chat between (another plugin's notice, Claude's own moment),
+    so a line-less message always follows one from the same plugin. Claude's own moments keep `[project · chat
+    title]` and are not changed. The record (`lastSent`: per chat, the sender and the time; `''` for Claude's own)
+    is in each session's own file, `sessions/<session>.json` (one writer per file); the decision reads every
+    session's record and takes the newest, so a restart or a second session keeps the burst. Coarse clocks
+    (Windows): two newest records with the same time and different senders, or a time ahead of now, show the line.
+    A held message is logged with its sender line.
+16. **Other channels.** relay only formats its own channel. The hub's toast and terminal line show a notice's title
+    and body as the hub has them; relay changes nothing there (see the note in the hub's README when it strips marks).
+17. **The path.** The hub hands title and body to relay with `**` pairs as the plugin wrote them: it folds the
+    title's whitespace to one line, masks secrets and cuts the body to its own limit (a cut pair is then only
+    stripped). relay's step is the only one that reads them.
+
+Tests (`tests/bold.test.ts`), one per harm: stars shown instead of bold, and bold shifted after emoji and non-Latin
+text; a no-star message changed or sent with `parse_mode`; a cut inside a bold span or an entity past the text; the
+sender line missing on a burst's first message, repeated inside one, or missing after another sender; a restart
+losing the burst; `0` and a coarse clock dropping the line.

@@ -5,6 +5,7 @@
 // DJ's own plugin (second-nature/plugin/shares/collect.py: _file, _links; telegram.py: download).
 import type { RelayAdapter, RelayButton, RelayMedia, RelayNet, RelayUpdate } from '../../types'
 import { CALL_TIMEOUT_MS, POLL_TIMEOUT_MS } from '../constants'
+import { boldOf, closeCut } from '../format'
 
 /** Telegram's Bot API, as of 2026: change it here and nowhere else (R20). */
 export const TELEGRAM_API = 'https://api.telegram.org'
@@ -122,7 +123,18 @@ const parseUpdates = (result: unknown, after: string): { items: RelayUpdate[]; n
   return { items, next: last >= 0 ? String(last + 1) : after }
 }
 
-const capText = (text: string): string => (text.length <= MAX_TEXT ? text : `${text.slice(0, MAX_TEXT - 14)} …(truncated)`)
+/** Telegram's longest message, never cut inside a bold span (the core's marks are still in the text here). */
+const capText = (text: string): string => (text.length <= MAX_TEXT ? text : `${closeCut(text.slice(0, MAX_TEXT - 14))} …(truncated)`)
+
+/**
+ * The text Telegram gets and its bold as entities (relay-phone-v1.1, 14): the core's bold marks become
+ * `{ type: 'bold', offset, length }` in UTF-16 units, counted after the cut. No `parse_mode`: nothing to escape, so
+ * no text can make Telegram refuse the message. A text with no bold sends no `entities` field, as before.
+ */
+const withBold = (text: string): { text: string; entities?: { type: 'bold'; offset: number; length: number }[] } => {
+  const bold = boldOf(capText(text))
+  return bold.spans.length === 0 ? { text: bold.text } : { text: bold.text, entities: bold.spans.map(span => ({ type: 'bold', ...span })) }
+}
 
 const keyboard = (buttons: readonly RelayButton[]) => ({ inline_keyboard: [buttons.map(button => ({ text: button.label.slice(0, 40), callback_data: button.data.slice(0, 64) }))] })
 
@@ -148,7 +160,7 @@ export function telegram(base: string = TELEGRAM_API): RelayAdapter {
     async send(net, token, chat, text, buttons, replyTo) {
       const reply = await call(net, token, 'sendMessage', {
         chat_id: chat,
-        text: capText(text),
+        ...withBold(text),
         link_preview_options: { is_disabled: true },
         ...(replyTo !== undefined ? { reply_parameters: { message_id: Number(replyTo), allow_sending_without_reply: true } } : {}),
         ...(buttons !== undefined && buttons.length > 0 ? { reply_markup: keyboard(buttons) } : {}),
@@ -168,7 +180,7 @@ export function telegram(base: string = TELEGRAM_API): RelayAdapter {
     async askNote(net, token, chat, messageId, prompt, placeholder) {
       const reply = await call(net, token, 'sendMessage', {
         chat_id: chat,
-        text: capText(prompt),
+        ...withBold(prompt),
         reply_parameters: { message_id: Number(messageId), allow_sending_without_reply: true },
         reply_markup: { force_reply: true, input_field_placeholder: placeholder.slice(0, 64) },
       })

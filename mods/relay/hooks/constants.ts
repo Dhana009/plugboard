@@ -73,5 +73,8 @@ export const COLLECT_ENV = 'RELAY_COLLECT'
 export const COLLECT_READER = 'collect:'
 /** The OS job `/relay schedule on` writes, by the same name on every system. */
 export const JOB_NAME = 'plugboard-relay-collect'
+/** The fallback of `senderLineMinutes` (plugin.json has the same default): a plugin's sender line once per burst this long (relay-phone-v1.1, 15). */
+export const SENDER_LINE_DEFAULT_MINUTES = 10
+
 /** The fallback numbers of the inbox settings (plugin.json has the same defaults). */
 export const INBOX_DEFAULTS = { collectMinutes: 5, aboutMinutes: 10, giveUpHours: 24, savedReaction: '🤝', doneReaction: '👍' } as const

@@ -133,6 +133,10 @@ export type RelayAdapter = {
   title: string
   /** Is the token good, and the bot's name and id (R13). */
   check: (net: RelayNet, token: string) => Promise<RelayCheck>
+  /**
+   * Sends one message. Since relay 0.6.0 `text` may hold bold marks (U+E000 opens a span, U+E001 closes it; format.ts
+   * `BOLD_OPEN`, `BOLD_CLOSE`): the adapter shows them as the app's bold or strips them, never as characters.
+   */
   send: (net: RelayNet, token: string, chat: string, text: string, buttons?: readonly RelayButton[], replyTo?: string) => Promise<RelaySent>
   /** What arrived after `after` (polling), waiting up to `waitSeconds` for something new. Never confirms what it was not asked past. */
   updates: (net: RelayNet, token: string, after: string, waitSeconds: number) => Promise<RelayUpdates>

@@ -2,6 +2,7 @@
 // claude-mods telegram-bridge (MIT), hooks/routing.ts. relay now keeps what the owner does to its messages (a note,
 // a tap, a reaction) as feedback and sends nothing on: no session is woken and no prompt is made (DJ, 2026-12-04).
 import type { RelayUpdate } from '../types'
+import type { LastSent } from './burst'
 import { LIVE_MS } from './constants'
 import { SAY } from './format'
 
@@ -19,6 +20,8 @@ export type SessionInfo = {
   sources?: Record<string, string>
   /** The hub notice each sent message carried (`sentKey` → the notice's id): a reply to it names that notice (relay-phone-v1, 13). */
   notices?: Record<string, string>
+  /** The last message it sent to each chat, and from whom: for one sender line per burst (relay-phone-v1.1, 15). */
+  lastSent?: LastSent
 }
 
 /** How a sent message is remembered: two bots can both have message 501 in the owner's chat. */

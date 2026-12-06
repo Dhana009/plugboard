@@ -1,5 +1,5 @@
 import type { RelayKind, RelayRule } from '../types'
-import { INBOX_DEFAULTS } from './constants'
+import { INBOX_DEFAULTS, SENDER_LINE_DEFAULT_MINUTES } from './constants'
 import { isFullPath, isInside, slashed } from './shared/paths'
 
 /** The kinds, in the order the README and /relay status list them. */
@@ -45,6 +45,8 @@ export type Settings = {
   doneAfterMs: number
   /** 👍, 👎 and 📝 Note under plugins' notices (R23), off until the owner turns it on; notes and reactions are saved either way. */
   feedback: boolean
+  /** A plugin's "from <plugin>" line is left off its next messages to a chat for this long (0: on every message). */
+  senderLineMs: number
   /** What was wrong in the values, in words that never quote a token. */
   problems: string[]
 }
@@ -68,12 +70,14 @@ export function readSettings(options: Readonly<Record<string, unknown>>): Settin
   }
   const seconds = Number(options.doneAfterSeconds ?? 60)
   if (!Number.isFinite(seconds) || seconds < 0) problems.push('doneAfterSeconds must be 0 or more (read as 60)')
+  const senderMinutes = numberOr(options.senderLineMinutes, SENDER_LINE_DEFAULT_MINUTES, 'senderLineMinutes', 0, problems)
   return {
     enabled: options.enabled === true,
     kinds,
     isResultAsDone,
     doneAfterMs: (Number.isFinite(seconds) && seconds >= 0 ? seconds : 60) * 1000,
     feedback: options.feedback === true,
+    senderLineMs: senderMinutes * 60_000,
     problems,
   }
 }

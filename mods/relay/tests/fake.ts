@@ -55,10 +55,13 @@ export const API = 'https://api.telegram.org'
 
 /** The settings of a configured install: relay on, a token, the owner. */
 export const ON = { enabled: true, telegramToken: TOKEN, telegramOwnerId: OWNER } as const
-/** The same with every kind switched to always. */
-export const ALL = { ...ON, permission: 'always', blocked: 'always', question: 'always', done: 'always', notice: 'always' } as const
+/**
+ * The same with every kind switched to always, and the sender line on every message (senderLineMinutes 0, as before
+ * relay 0.6.0): the contract test (R5) reads each message's second line, and runs unchanged.
+ */
+export const ALL = { ...ON, permission: 'always', blocked: 'always', question: 'always', done: 'always', notice: 'always', senderLineMinutes: 0 } as const
 
-export type Sent = { token: string; chat: string; id: number; text: string; buttons: { label: string; data: string }[]; replyTo?: number }
+export type Sent = { token: string; chat: string; id: number; text: string; buttons: { label: string; data: string }[]; replyTo?: number; entities?: { type: string; offset: number; length: number }[] }
 
 /** Telegram in memory: one bot per token, what waits for getUpdates, every call and every message sent. */
 export type FakeTelegram = {
@@ -146,6 +149,7 @@ function bot(seen: World, token: string, method: string, body: Record<string, un
         text: String(body.text),
         buttons: (markup?.inline_keyboard ?? []).flat().map(button => ({ label: button.text, data: button.callback_data })),
         ...(reply?.message_id !== undefined ? { replyTo: reply.message_id } : {}),
+        ...(Array.isArray(body.entities) ? { entities: body.entities as Sent['entities'] } : {}),
       })
       return json(200, { ok: true, result: { message_id: tg.nextMessage, chat: { id: Number(body.chat_id) } } })
     }
