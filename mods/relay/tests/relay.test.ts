@@ -18,13 +18,15 @@ test('R1: a plugin that knows no Telegram reaches the owner through the hub', { 
 })
 
 // Guards: a message arrives but the owner cannot tell which project and session it came from.
-test('R2: every message starts with the chat it comes from', { plugins, options: ALL }, async ($, on) => {
+test('R2: Claude\'s own moments start with the chat they come from; a plugin\'s notice with its plugin only (relay-phone-v1, 5)', { plugins, options: ALL }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await lead($, seen)
   await hubNotify($, { level: 'warning', title: 'Tests are red', body: '3 failed' })
   await seen.clock.advance(100)
-  expect(sentTo(seen)[0]?.text.split('\n')[0]).toBe('[shop] · from sender')
+  await $.turn.complete({ turnId: 't1', reason: 'error', answer: 'rate_limit', durationMs: 100, isAborted: false } as never)
+  await pass(seen, 1_000)
+  expect(sentTo(seen).map(one => one.text.split('\n')[0])).toEqual(['from sender', '[shop]'])
 })
 
 // R5's contract check (the kinds table) lives in contract.test.ts; R20's in telegram.test.ts.
@@ -206,6 +208,7 @@ test('R13: each token is checked at start; a rejected one shows before anything 
 
 // Guards: a kind the owner turned off still pings them.
 test('R14: a kind switched off is held back, with its reason in /relay status', { plugins, options: { ...ALL, done: 'off' } }, async ($, on) => {
+  // result is not set, so it follows done (relay-phone-v1, 8): both are held.
   const seen = world(on)
   fakeHub(on)
   await lead($, seen)
@@ -216,7 +219,7 @@ test('R14: a kind switched off is held back, with its reason in /relay status', 
   await seen.clock.advance(100)
   expect(sendMessages(seen)).toEqual([])
   const status = await relay($, 'status')
-  expect(status).toMatch(/done: \[shop\] · from sender ✅ CI passed — done is off/)
+  expect(status).toMatch(/result: from sender ✅ CI passed — result is off/)
   expect(status).toMatch(/done: \[shop\] ✅ Claude finished All done\. — done is off/)
 })
 

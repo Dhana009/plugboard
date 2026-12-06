@@ -40,9 +40,9 @@ Then `/reload-plugins`.
      5512345678 — Dana
    ```
 
-   Set **Your Telegram user id** (`telegramOwnerId`) to your own id in `/config` (or run `/relay inbox <plugin>`: it asks "Is this you?" and saves it). relay never picks one for you:
+   Run `/relay inbox <plugin>`: it asks "Is this you?" and saves your id as **Your Telegram user id** (`telegramOwnerId`). relay never picks one for you:
    only this id's replies and taps reach a session, and messages from anyone else are dropped unread.
-5. Turn **Relay on** (`enabled`) and switch on the kinds you want (next section).
+5. `/relay inbox <plugin>` also turns **Relay on** (`enabled`) and **Results** (`result`), and says so in one line (`Turned on: relay, result messages`). If Claude's own "Claude finished" messages are on too, it asks once whether to keep the chat for results only. Other kinds are in the next section.
 6. Run `/relay test`. A test message arrives in the bot's chat.
 
 ## Settings
@@ -55,7 +55,8 @@ All of them are in `/config` under relay, and on the hub's Home tab. Every kind 
 | `permission` | Claude Code is waiting for your OK at the keyboard: one message per wait, no buttons. | `away` |
 | `blocked` | Claude waits on something it cannot do itself, or a plugin reports it is blocked. | `always` |
 | `question` | Claude waits for your input, or a plugin asks you something. | `away` |
-| `done` | A long turn finished, a turn failed, or a plugin reports a result. | `always` |
+| `done` | Claude Code's own: a long turn finished, or a turn failed. | `always` |
+| `result` | A plugin reports a result (a topic ending in `.result`, `.finished` or `.failed`), such as a briefing. Default `same as done`: it follows `done` until set, so older settings keep working. `/relay inbox <plugin>` sets it to `always`. | `always` |
 | `notice` | Any other notice a plugin sends through the hub. | `off` |
 | `doneAfterSeconds` | A turn shorter than this sends no "done" message (a failed turn always does). Default `60`. | `300` |
 | `feedback` | 👍, 👎 and 📝 Note under plugins' notices. Notes and reactions are saved either way. Default off. | `true` |
@@ -96,7 +97,8 @@ relay reads `kind` and `topic` to pick the kind of message:
 | permission | (not from plugins) | Claude Code waits for your OK at the keyboard |
 | blocked | `topic: 'risk.blocked'` or `topic: 'error.repeated'` | (from plugins only) |
 | question | `kind: 'question'` | Claude Code has waited for your input (its idle prompt) |
-| done or failed | a `topic` ending in `.result`, `.finished` or `.failed` | a main-chat turn ends after at least `doneAfterSeconds`, or ends in an error |
+| result (done before 0.5.0) | a `topic` ending in `.result`, `.finished` or `.failed` | (from plugins only) |
+| done or failed | (not from plugins) | a main-chat turn ends after at least `doneAfterSeconds`, or ends in an error |
 | notice | anything else | — |
 
 `kind: 'question'` wins over a topic. Examples:
@@ -104,12 +106,12 @@ relay reads `kind` and `topic` to pick the kind of message:
 ```ts
 await hubNotify($, { level: 'info', title: 'Which port should the dev server use?', kind: 'question' })      // question
 await hubNotify($, { level: 'warning', title: 'Push to main blocked', topic: 'risk.blocked' })              // blocked
-await hubNotify($, { level: 'success', title: 'Deploy finished', topic: 'deploy.finished', url })           // done
-await hubNotify($, { level: 'error', title: 'Nightly import failed', topic: 'x.importer.failed' })          // done (failed)
+await hubNotify($, { level: 'success', title: 'Deploy finished', topic: 'deploy.finished', url })           // result
+await hubNotify($, { level: 'error', title: 'Nightly import failed', topic: 'x.importer.failed' })          // result (failed)
 await hubNotify($, { level: 'info', title: 'Index rebuilt', body: '1,204 files' })                          // notice
 ```
 
-Each message names the project and the session it came from, and the plugin that sent it. The contract is tested by
+Every message is plain text: Markdown marks (`**`, backticks, `#` headings, `- ` lists, `[text](url)`) are taken out, line breaks kept. Claude Code's own moments start with `[project · chat title]`, so several chats are told apart; a plugin's notice starts with `from <plugin>` only. A notice's `url` is shown only when it is an `http` or `https` link (a file path on the computer opens nothing on a phone). See [relay-phone-v1](../../docs/design/relay-phone-v1.md). The contract is tested by
 `tests/contract.test.ts`, row by row; a later relay runs that file unchanged.
 
 On the hub's bus relay publishes `channel.inbound` (each reply, masked), `approval.answered` (each tap) and
@@ -230,7 +232,7 @@ unchanged.
   {"v": 1, "key": "telegram-7212345678/u:812345", "id": "u:812345", "bot": "telegram-7212345678",
    "bot_name": "my_memory_bot", "date": "2026-12-05T18:02:11+05:30",
    "kind": "voice", "text": "", "links": [], "file": "voice.oga", "file_name": null, "file_error": null,
-   "about": "u:812344", "reply_to": "1234",
+   "about": "u:812344", "reply_to": "1234", "notice": "n-42",
    "telegram": {"message_id": "1235", "chat_id": "5512345678"}}
   ```
 
@@ -239,6 +241,8 @@ unchanged.
   `voice`, `audio`, `photo`, `video` (a video note too), `document` or `other`. `links` is every link in the text
   or caption, in order, once each. `about` is the item this one belongs with: the item it replies to, or for a voice
   note or audio the last link sent at most `inboxAboutMinutes` before it. `date` is when the owner sent it.
+  `reply_to` is the message it answers; `notice` (added in relay 0.5.0) is the hub notice id that message carried
+  when it was one of your plugin's notices (a briefing item), else `null`: a plugin knows which item the owner meant.
 * **The file** is always `<kind>.<ext>`: `voice.oga`, `photo.jpg`, `video.mp4`, `audio.<ext>`, `document.<ext>`,
   where `<ext>` is the sent name's extension when that is 1 to 10 letters or digits, else `bin`. The name the sender
   gave is in `file_name`, as text: no path ever holds the sender's words. `file_error` says why the file is missing

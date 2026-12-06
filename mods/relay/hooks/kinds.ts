@@ -6,20 +6,21 @@ export type KindInput = { kind?: string; topic?: string }
 
 /** Topics that mean Claude or a plugin is stuck on something it cannot do itself. */
 const BLOCKED_TOPICS: readonly string[] = ['risk.blocked', 'error.repeated']
-/** Topic endings of the hub's standard "it finished" and "it failed" events. */
-const DONE_ENDINGS: readonly string[] = ['.result', '.finished', '.failed']
+/** Topic endings of the hub's standard "it finished" and "it failed" events: a plugin's result. */
+const RESULT_ENDINGS: readonly string[] = ['.result', '.finished', '.failed']
 
 /**
  * The kind of a notice a plugin sent through `hubNotify` (the README's kinds table, one row per branch):
  * `kind: 'question'` is a question; `topic` `risk.blocked` or `error.repeated` is blocked; a `topic` ending in
- * `.result`, `.finished` or `.failed` is done; anything else is a notice. `kind: 'question'` wins over a topic.
+ * `.result`, `.finished` or `.failed` is a result (it was done until relay-phone-v1; `result` follows `done` until set);
+ * anything else is a notice. `kind: 'question'` wins over a topic.
  * A permission never comes from a plugin: only Claude Code's own dialog can be answered.
  */
 export function kindOf(notice: KindInput): RelayKind {
   if (notice.kind === 'question') return 'question'
   const topic = notice.topic ?? ''
   if (BLOCKED_TOPICS.includes(topic)) return 'blocked'
-  if (DONE_ENDINGS.some(ending => topic.endsWith(ending))) return 'done'
+  if (RESULT_ENDINGS.some(ending => topic.endsWith(ending))) return 'result'
   return 'notice'
 }
 

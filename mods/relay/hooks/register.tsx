@@ -46,7 +46,7 @@ import type { Platform } from './schedule'
 import { baseNameOf } from './shared/paths'
 import { addRoute } from './inboxSetup'
 import { TOKEN_FILE, TOKEN_FILE_TEMPLATE, parseTokenFile, withTokens } from './tokenFile'
-import { KINDS, allTokens, homeOf, readBot, readInboxSettings, readSettings, routeOf, tokenFor } from './settings'
+import { KINDS, SAME_AS_DONE, allTokens, homeOf, readBot, readInboxSettings, readSettings, routeOf, tokenFor } from './settings'
 import type { InboxRoute, InboxSettings, Settings } from './settings'
 
 /** The buttons under a plugin's notice while feedback is on (R23). */
@@ -92,6 +92,8 @@ type Runtime = {
   isCollectRun: boolean
   /** The plugin each message this session sent carries (its sent key → the notice's source), for the sorter's rule 1. */
   sources: Record<string, string>
+  /** The hub notice each message this session sent carried (its sent key → the notice's id): a reply to it names it (relay-phone-v1, 13). */
+  notices: Record<string, string>
   options: Readonly<Record<string, unknown>>
   problems: string[]
   /** The bots.env token notices go out through when no option applies: the one bot, the one marked # notices, else the first ('' with none). */
@@ -135,6 +137,7 @@ const newRuntime = (options: Readonly<Record<string, unknown>>): Runtime => {
     inbox,
     isCollectRun: false,
     sources: {},
+    notices: {},
     options,
     problems,
     fileSender: '',
@@ -304,7 +307,7 @@ async function writeLines($: EngineInterface, path: string, values: readonly unk
 /** Writes this session's file: its heartbeat, what it sent, what it waits on (read by the leaders). */
 async function saveSelf($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.me === '' || rt.dir === '' || rt.isCollectRun) return
-  const info: SessionInfo = { id: rt.me, project: rt.project, lastSeen: await $.clock.now(), ended: rt.ended, sentIds: rt.sentIds, waiting: [...rt.waiting], sources: rt.sources }
+  const info: SessionInfo = { id: rt.me, project: rt.project, lastSeen: await $.clock.now(), ended: rt.ended, sentIds: rt.sentIds, waiting: [...rt.waiting], sources: rt.sources, notices: rt.notices }
   await writeJson($, paths.session(rt, rt.me), info)
 }
 
@@ -318,6 +321,7 @@ const asSession = (value: unknown): SessionInfo | null =>
         sentIds: Array.isArray(value.sentIds) ? value.sentIds.map(String) : [],
         waiting: Array.isArray(value.waiting) ? value.waiting.map(String) : [],
         ...(isRecord(value.sources) ? { sources: Object.fromEntries(Object.entries(value.sources).filter((pair): pair is [string, string] => typeof pair[1] === 'string')) } : {}),
+        ...(isRecord(value.notices) ? { notices: Object.fromEntries(Object.entries(value.notices).filter((pair): pair is [string, string] => typeof pair[1] === 'string')) } : {}),
       }
     : null
 
@@ -403,6 +407,7 @@ async function sendOut($: EngineInterface, rt: Runtime, out: Outgoing): Promise<
   const key = sentKey(bot.key, owner, sent.messageId)
   rt.sentIds = [...rt.sentIds, key].slice(-SENT_KEEP)
   if (out.source !== undefined && out.source !== '') rt.sources = Object.fromEntries([...Object.entries(rt.sources), [key, out.source]].slice(-SENT_KEEP))
+  if (out.notice !== undefined && out.notice !== '') rt.notices = Object.fromEntries([...Object.entries(rt.notices), [key, out.notice]].slice(-SENT_KEEP))
   await saveSelf($, rt)
   await log($, rt, { dir: 'sent', kind: out.kind, text })
   return sent.messageId
@@ -418,7 +423,7 @@ async function flushOutbox($: EngineInterface, rt: Runtime): Promise<void> {
     for (let item = rt.outbox.shift(); item !== undefined; item = rt.outbox.shift()) {
       const kind = kindOf(item.notice)
       const buttons = rt.settings.feedback ? FEEDBACK_BUTTONS.map(([label, value]) => ({ label, data: feedbackData(item.notice.id, value) })) : undefined
-      await sendOut($, rt, { kind, channel: item.channel, notice: item.notice.id, source: item.notice.source, text: noticeText(kind, item.notice, where(rt)), ...(buttons === undefined ? {} : { buttons }) })
+      await sendOut($, rt, { kind, channel: item.channel, notice: item.notice.id, source: item.notice.source, text: noticeText(kind, item.notice), ...(buttons === undefined ? {} : { buttons }) })
     }
   } finally {
     rt.isSending = false
@@ -586,6 +591,8 @@ async function handleUpdate($: EngineInterface, rt: Runtime, bot: Bot, poll: Pol
     return
   }
   const mark = routed.save
+  // A note answering a plugin's notice names that notice, as a tap does (relay-phone-v1, 13).
+  const notice = mark.notice ?? noticeOfSent(sessions, sentKey(bot.key, up.chat, mark.messageId))
   const row: RelayFeedback = {
     at: await $.clock.now(),
     kind: mark.kind,
@@ -593,7 +600,7 @@ async function handleUpdate($: EngineInterface, rt: Runtime, bot: Bot, poll: Pol
     channel: bot.adapter.id,
     messageId: mark.messageId,
     ...(mark.about === undefined ? {} : { message: oneLine(mask(mark.about, tokensOf(rt)), 200) }),
-    ...(mark.notice === undefined || mark.notice === '' ? {} : { notice: mark.notice }),
+    ...(notice === undefined || notice === '' ? {} : { notice }),
     ...(routed.sender === undefined ? {} : { project: routed.sender.project, session: routed.sender.id }),
   }
   // Added to the file's text as it is: a failed read or a line that does not parse must never wipe earlier feedback.
@@ -682,6 +689,7 @@ async function inboxContext($: EngineInterface, rt: Runtime, bot: Bot, reader: R
       const key = sentKey(bot.key, bot.ownerId, notes[messageId] ?? messageId)
       return sessions.find(one => one.sources?.[key] !== undefined)?.sources?.[key]
     },
+    noticeOf: messageId => noticeOfSent(sessions, sentKey(bot.key, bot.ownerId, notes[messageId] ?? messageId)),
     isMine,
   }
 }
@@ -692,6 +700,9 @@ async function saveInbox($: EngineInterface, rt: Runtime, bot: Bot, ctx: Context
   await writeWhole($, inboxPaths(rt.dir).state(bot.key), ctx.state)
   await writeWhole($, inboxPaths(rt.dir).pending(bot.key), { items: ctx.pending })
 }
+
+/** The hub notice a message relay sent carried, by its sent key; undefined for Claude's own moments and unknown messages. */
+const noticeOfSent = (sessions: readonly SessionInfo[], key: string): string | undefined => sessions.find(one => one.notices?.[key] !== undefined)?.notices?.[key]
 
 /** Whether a message is one relay sent (a notice, a moment, an open note box): a reply to it is feedback (R6). */
 const isRelayMessage = (sessions: readonly SessionInfo[], bot: Bot, poll: PollState, chat: string, messageId: string): boolean =>
@@ -1132,7 +1143,7 @@ async function whoSendsLines($: EngineInterface, rt: Runtime): Promise<string[]>
   if (sender === undefined) return [receives, `Sends notices: no bot (put one in ${TOKEN_FILE}: /relay inbox new says where)`]
   await checkOne($, rt, sender)
   const name = sender.name || `a bot Telegram ${sender.state === 'rejected' ? 'rejected' : 'did not answer yet'}`
-  const next = !rt.settings.enabled ? 'relay is off (enabled = false): turn it on in /config to get notices.' : ownerOf(rt, sender) === '' ? 'once your Telegram id is set.' : '/relay test sends one now.'
+  const next = !rt.settings.enabled ? 'relay is off (enabled = false): /relay inbox <plugin> turns it on.' : ownerOf(rt, sender) === '' ? 'once your Telegram id is set.' : '/relay test sends one now.'
   return [receives, `Sends notices: ${name} (${fromWhere(sender)}); ${next}`]
 }
 
@@ -1217,7 +1228,7 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
   if (rt.isCollectRun) return
   try {
     for (const adapter of ADAPTERS) await $.mods.registerChannel({ id: adapter.id, title: adapter.title, audience: 'me', delivery: 'push', status: 'connecting' })
-    await $.mods.hello({ version: '0.4.3', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
+    await $.mods.hello({ version: '0.5.0', publishes: ['channel.inbound', 'approval.answered', 'x.relay.undelivered', 'x.relay.item'], consumes: [] })
   } catch (error) {
     $.ui.log(`${NAME}: the hub did not answer: ${messageOf(error)}`, { to: 'debug' })
   }
@@ -1286,7 +1297,7 @@ async function leaderOf($: EngineInterface, rt: Runtime, bot: Bot): Promise<stri
 async function statusText($: EngineInterface, rt: Runtime): Promise<string> {
   const net = netOf($)
   await checkInbox($, rt)
-  const lines = [`relay: ${rt.settings.enabled ? 'on' : 'off (enabled = false): nothing is sent'}`, `Kinds: ${KINDS.map(kind => `${kind} ${rt.settings.kinds[kind]}`).join(' · ')}`]
+  const lines = [`relay: ${rt.settings.enabled ? 'on' : 'off (enabled = false): nothing is sent'}`, `Kinds: ${KINDS.map(kind => `${kind} ${rt.settings.kinds[kind]}${kind === 'result' && rt.settings.isResultAsDone ? ` (${SAME_AS_DONE})` : ''}`).join(' · ')}`]
   for (const adapter of ADAPTERS) {
     const bot = readBot(rt.options, adapter.id)
     const mine = sendingBot(rt, adapter.id)
@@ -1357,7 +1368,7 @@ async function setupText($: EngineInterface, rt: Runtime): Promise<string> {
     lines.push(`No owner id yet. Send your bot any message, then run /relay setup again.`)
     if (candidates.length > 0) {
       lines.push('Ids that wrote to the bot (id and name only):', ...candidates.map(one => `  ${one.id} — ${one.name}`))
-      lines.push(`If one is yours, set ${adapter.id}OwnerId to it in /config. relay never picks one for you.`)
+      lines.push('If one is yours, run /relay inbox <plugin>: it asks "Is this you?" and saves it. relay never picks one for you.')
     }
   }
   lines.push(...(await whoSendsLines($, rt)))
@@ -1368,11 +1379,13 @@ async function setupText($: EngineInterface, rt: Runtime): Promise<string> {
 const PLUGIN_OK = /^[A-Za-z0-9][\w.-]{0,39}$/
 
 /** Saves one relay setting the way /config does. The words are the person's, never the field's name or a token. */
-async function saveSetting($: EngineInterface, rt: Runtime, field: string, value: string, what: string): Promise<string | undefined> {
+async function saveSetting($: EngineInterface, rt: Runtime, field: string, value: string | boolean, what: string): Promise<string | undefined> {
   const done = await $.config.set({ key: `${NAME}.${field}`, value }).catch(error => ({ deny: messageOf(error) }))
   if (done.deny !== undefined) return `Your ${what} was not saved (${mask(done.deny, tokensOf(rt))}).`
   rt.options = { ...rt.options, [field]: value }
   rt.inbox = readInboxSettings(rt.options, [])
+  // A switch turned on here sends at once in this session, with no restart (relay-phone-v1, 11).
+  rt.settings = readSettings(rt.options)
   return undefined
 }
 
@@ -1380,7 +1393,7 @@ async function saveSetting($: EngineInterface, rt: Runtime, field: string, value
 async function liveSetting($: EngineInterface, rt: Runtime, field: string): Promise<string> {
   try {
     const row = (await $.config.list()).find(one => one.key === `${NAME}.${field}`)
-    if (typeof row?.value === 'string') return row.value
+    if (typeof row?.value === 'string' || typeof row?.value === 'boolean' || typeof row?.value === 'number') return String(row.value)
   } catch {
     // /config could not be read: the session's own copy stands.
   }
@@ -1472,11 +1485,38 @@ async function inboxSetup($: EngineInterface, rt: Runtime, args: string): Promis
   // 5. The schedule, so messages are collected with no session open.
   const job = await schedule($, rt, 'on')
   if (!job.startsWith('relay schedule: on')) return `relay inbox: almost: ${job.split('\n')[0]}`
-  return [`ready: @${bot.name} -> ${plugin}`, `Messages you send @${bot.name} are collected every ${rt.inbox.collectMinutes} minutes, even with no session open.`, 'A session that is already open starts reading the new setup when it restarts.', ...(await whoSendsLines($, rt))].join('\n')
+  // 6. What the plugin's notices need, turned on here: the person said yes to the purpose, never to a setting (relay-phone-v1, 11).
+  const turned: string[] = []
+  if ((await liveSetting($, rt, 'enabled')) !== 'true') {
+    const failed = await saveSetting($, rt, 'enabled', true, 'relay switch')
+    if (failed !== undefined) return failed
+    turned.push('relay')
+  }
+  if (!['always', 'away'].includes((await liveSetting($, rt, 'result')).trim())) {
+    const failed = await saveSetting($, rt, 'result', 'always', 'result messages switch')
+    if (failed !== undefined) return failed
+    turned.push('result messages')
+    // Claude's own "finished" would land in the same chat (DJ's first complaint): offered once, as a purpose, never changed unasked.
+    if (['always', 'away'].includes((await liveSetting($, rt, 'done')).trim())) {
+      const off = await ask('Claude\'s own "Claude finished" messages also come to this chat. Keep this chat for results only?', ['Yes, results only', 'No, keep both'])
+      if (off === 'Yes, results only') {
+        const failed = await saveSetting($, rt, 'done', 'off', 'Claude finished switch')
+        if (failed !== undefined) return failed
+        turned.push('results only (Claude finished off)')
+      }
+    }
+  }
+  return [
+    `ready: @${bot.name} -> ${plugin}`,
+    ...(turned.length > 0 ? [`Turned on: ${turned.join(', ')}`] : []),
+    `Messages you send @${bot.name} are collected every ${rt.inbox.collectMinutes} minutes, even with no session open.`,
+    'A session that is already open starts reading the new setup when it restarts.',
+    ...(await whoSendsLines($, rt)),
+  ].join('\n')
 }
 
 async function testMessage($: EngineInterface, rt: Runtime): Promise<string> {
-  if (!rt.settings.enabled) return 'relay is off (enabled = false): turn it on in /config first.'
+  if (!rt.settings.enabled) return 'relay is off (enabled = false): /relay inbox <plugin> turns it on.'
   const bot = homeBot(rt)
   if (bot === undefined) return 'No token is set: run /relay setup.'
   const owner = ownerOf(rt, bot)

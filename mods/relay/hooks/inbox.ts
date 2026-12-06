@@ -135,7 +135,7 @@ export function aboutOf(up: RelayUpdate, at: number, entries: readonly Entry[], 
 }
 
 /** item.json, contract v1. `bot` is relay's key for the bot; `app` is the adapter's id, the key of the app's own ids (`telegram`). */
-export function itemOf(input: { up: RelayUpdate; bot: string; botName: string; app: string; at: number; file: string | null; fileName: string | null; fileError: string | null; about: string | null }): RelayItem {
+export function itemOf(input: { up: RelayUpdate; bot: string; botName: string; app: string; at: number; file: string | null; fileName: string | null; fileError: string | null; about: string | null; notice?: string | null }): RelayItem {
   const { up } = input
   return {
     v: 1,
@@ -152,6 +152,7 @@ export function itemOf(input: { up: RelayUpdate; bot: string; botName: string; a
     file_error: input.fileError,
     about: input.about,
     reply_to: up.replyTo ?? null,
+    notice: input.notice ?? null,
     [input.app]: { message_id: up.messageId, chat_id: up.chat },
   }
 }

@@ -22,15 +22,15 @@ test('/relay inbox: one yes to "is this you", then the id, the route and the sch
   await lead($, seen)
   const out = await relay($, 'inbox second-nature')
   expect(questionsOf(seen.asked)).toEqual(['Is this you: Alex (555)?'])
-  expect(seen.configs).toEqual([{ key: 'relay.telegramOwnerId', value: STRANGER }, { key: 'relay.inboxRoutes', value: '@default_bot=second-nature' }])
-  expect(out.split('\n')[0]).toBe('ready: @default_bot -> second-nature')
+  expect(seen.configs).toEqual([{ key: 'relay.telegramOwnerId', value: STRANGER }, { key: 'relay.inboxRoutes', value: '@default_bot=second-nature' }, { key: 'relay.result', value: 'always' }])
+  expect(out.split('\n').slice(0, 2)).toEqual(['ready: @default_bot -> second-nature', 'Turned on: result messages'])
   expect(seen.processes.some(run => run.argv[0] === 'launchctl' || run.argv[0] === 'systemctl' || run.argv[0] === 'schtasks')).toBe(true)
   expect(seen.files.has(`${HOME}/Library/LaunchAgents/com.plugboard.relay-collect.plist`) || [...seen.files.keys()].some(path => path.includes('plugboard-relay-collect') || path.includes('relay-collect'))).toBe(true)
   noToken([out, ...seen.logs.map(log => log.text), JSON.stringify(seen.configs)].join('\n'))
 })
 
 // Guards: a second run adds the plugin twice, drops another plugin's route, or asks the person what is already known.
-test('/relay inbox run again with the owner and route known: no question, nothing rewritten, still ready', { plugins, options: { ...ON, inboxRoutes: '@default_bot=second-nature' } }, async ($, on) => {
+test('/relay inbox run again with the owner and route known: no question, nothing rewritten, still ready', { plugins, options: { ...ON, result: 'always', inboxRoutes: '@default_bot=second-nature' } }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await start($)
@@ -38,10 +38,11 @@ test('/relay inbox run again with the owner and route known: no question, nothin
   expect(seen.asked).toEqual([])
   expect(seen.configs).toEqual([])
   expect(out.split('\n')[0]).toBe('ready: @default_bot -> second-nature')
+  expect(out).not.toContain('Turned on')
 })
 
 // Guards: a route is replaced by the new one, so the first plugin stops receiving.
-test('/relay inbox for a second plugin on a bot keeps the first and the other bots', { plugins, options: { ...ON, inboxRoutes: '@other_bot=ci; @default_bot=second-nature' } }, async ($, on) => {
+test('/relay inbox for a second plugin on a bot keeps the first and the other bots', { plugins, options: { ...ON, result: 'always', inboxRoutes: '@other_bot=ci; @default_bot=second-nature' } }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await start($)

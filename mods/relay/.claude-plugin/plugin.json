@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "description": "Reaches you on your phone (Telegram first) when an agent in any project needs you: a permission waiting at the keyboard, questions, blocks, finished jobs and plugins' notices, each kind off until you turn it on. As an inbox, it collects what you send your bots (text, links, voice, photos, files) for the plugins that asked, with no chat open.",
   "author": {
     "name": "Dhana009",
@@ -70,13 +70,25 @@
     "done": {
       "type": "string",
       "title": "Done or failed",
-      "description": "A long turn finished or a turn failed, or a plugin reports a topic ending in .result, .finished or .failed. off, always or away.",
+      "description": "Claude Code's own: a long turn finished, or a turn failed. Plugins' results follow this switch while Results is 'same as done'. off, always or away.",
       "options": [
         "off",
         "always",
         "away"
       ],
       "default": "off"
+    },
+    "result": {
+      "type": "string",
+      "title": "Results",
+      "description": "A plugin reports a result (a topic ending in .result, .finished or .failed), such as a briefing. /relay inbox <plugin> turns it on. same as done (follows Done or failed), off, always or away.",
+      "options": [
+        "same as done",
+        "off",
+        "always",
+        "away"
+      ],
+      "default": "same as done"
     },
     "notice": {
       "type": "string",

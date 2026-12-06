@@ -3,8 +3,10 @@ import { INBOX_DEFAULTS } from './constants'
 import { isFullPath, isInside, slashed } from './shared/paths'
 
 /** The kinds, in the order the README and /relay status list them. */
-export const KINDS: readonly RelayKind[] = ['permission', 'blocked', 'question', 'done', 'notice']
+export const KINDS: readonly RelayKind[] = ['permission', 'blocked', 'question', 'done', 'result', 'notice']
 const RULES: readonly RelayRule[] = ['off', 'always', 'away']
+/** `result`'s default: it follows `done`, so a person who set done keeps getting plugins' results (relay-phone-v1, 8). */
+export const SAME_AS_DONE = 'same as done'
 
 /** One app's bot settings, read by the app's prefix: `telegramToken`, `telegramProjectTokens`, `telegramOwnerId`. */
 export type BotSettings = {
@@ -37,6 +39,8 @@ export type Settings = {
   enabled: boolean
   /** One switch per kind (R14, R16). */
   kinds: Record<RelayKind, RelayRule>
+  /** Whether `result` is following `done` (unset, or `same as done`), for /relay status and /relay inbox. */
+  isResultAsDone: boolean
   /** A turn shorter than this sends no "done" message. */
   doneAfterMs: number
   /** 👍, 👎 and 📝 Note under plugins' notices (R23), off until the owner turns it on; notes and reactions are saved either way. */
@@ -51,10 +55,15 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 export function readSettings(options: Readonly<Record<string, unknown>>): Settings {
   const problems: string[] = []
   const kinds = {} as Record<RelayKind, RelayRule>
+  const isResultAsDone = (text(options.result) || SAME_AS_DONE) === SAME_AS_DONE
   for (const kind of KINDS) {
-    const value = text(options[kind]) || 'off'
+    const value = kind === 'result' && isResultAsDone ? text(options.done) || 'off' : text(options[kind]) || 'off'
+    if (kind === 'result' && isResultAsDone) {
+      kinds.result = RULES.find(one => one === value) ?? 'off'
+      continue
+    }
     const rule = RULES.find(one => one === value)
-    if (rule === undefined) problems.push(`${kind} must be off, always or away (read as off)`)
+    if (rule === undefined) problems.push(`${kind} must be off, always or away${kind === 'result' ? ` or ${SAME_AS_DONE}` : ''} (read as off)`)
     kinds[kind] = rule ?? 'off'
   }
   const seconds = Number(options.doneAfterSeconds ?? 60)
@@ -62,6 +71,7 @@ export function readSettings(options: Readonly<Record<string, unknown>>): Settin
   return {
     enabled: options.enabled === true,
     kinds,
+    isResultAsDone,
     doneAfterMs: (Number.isFinite(seconds) && seconds >= 0 ? seconds : 60) * 1000,
     feedback: options.feedback === true,
     problems,
