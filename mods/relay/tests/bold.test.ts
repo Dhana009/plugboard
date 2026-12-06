@@ -71,7 +71,7 @@ test('a cut never ends inside a bold span, and every entity is inside the text T
 })
 
 // Guards: the sender line missing on a plugin's first message, repeated on every message of a burst, or missing after another sender's message.
-test('one sender line per burst: first message only; again after another plugin, Claude\'s own moment, or the quiet minutes', { plugins, options: { ...ON, result: 'always', done: 'always' } }, async ($, on) => {
+test('one sender line per burst: first message only; again after another plugin, Claude\'s own moment, or the quiet minutes', { plugins, options: { ...ON, result: 'always', done: 'always', senderLineMinutes: 1 } }, async ($, on) => {
   const seen = world(on)
   fakeHub(on)
   await lead($, seen)
@@ -88,9 +88,10 @@ test('one sender line per burst: first message only; again after another plugin,
   await $.turn.complete({ turnId: 't1', reason: 'error', answer: 'rate_limit', durationMs: 100, isAborted: false } as never)
   await pass(seen, 1_000)
   await notify('Item 4')
-  await seen.clock.advance(9 * 60_000)
+  // A burst of 1 minute (senderLineMinutes 1) keeps the test's clock short: 59 s keeps the burst, 60 s ends it.
+  await seen.clock.advance(59_000)
   await notify('Item 5')
-  await seen.clock.advance(10 * 60_000)
+  await seen.clock.advance(60_000)
   await notify('Item 6')
   await seen.clock.advance(100)
   expect(sentTo(seen).map(one => one.text)).toEqual([
