@@ -28,10 +28,10 @@ Then `/reload-plugins`.
 
 ## Set up a bot (once, about five minutes)
 
-**Most important:** put your bot's token in one file, `~/.claude/plugboard/relay/bots.env`, one line per bot: `@your_bot_username=<the token>`. `/relay inbox new` makes the file for you and prints its path. Then run `/relay inbox <plugin>`. relay reads the file; the token never goes in the chat. (The plugin options `Telegram bot token` and `Telegram inbox bots`, set with `/plugin configure relay@plugboard`, still work as a fallback.)
+**Most important:** put your bot's token in one file, `~/.claude/plugboard/relay/bots.env`, one line per bot: `@your_bot_username=<the token>`. `/relay inbox new` makes the file for you and prints its path. Then run `/relay inbox <plugin>`. relay reads the file; the token never goes in the chat. That one file is enough: relay reads your messages from that bot and sends its notices (and `/relay test`) through it to the Telegram id `/relay inbox` saved. With several bots in the file, end the line of the one that sends notices with `  # notices` (`@my_bot=<the token>  # notices`); with none marked, the first bot sends. `/relay status` says which bot sends. (The plugin options `Telegram bot token` and `Telegram inbox bots`, set with `/plugin configure relay@plugboard`, still work; a bot token set there sends notices instead of the file's bot.)
 
 1. **Create the token.** In the Telegram app search for **@BotFather** (the official one, with the blue tick), open it and send `/newbot`. It asks for a display name (any) and a username that must end in `bot` (for example `my_memory_bot`). It answers with a token like `7212345678:AAH3k...`. It is a secret: anyone who has it can send as your bot, so tell no one and never paste it in the chat.
-   your secure storage, never in a project's files.
+2. **Put it in the file.** Run `/relay inbox new`: it makes `bots.env` and prints its path. Open the file, add one line `@your_bot_username=<the token>`, and save it.
 3. In Telegram, open your new bot and send it any message, such as `hi`.
 4. Back in Claude Code, run `/relay setup`. It lists the user ids that wrote to the bot, id and name only:
 
@@ -40,7 +40,7 @@ Then `/reload-plugins`.
      5512345678 — Dana
    ```
 
-   Set **Your Telegram user id** (`telegramOwnerId`) to your own id in `/config`. relay never picks one for you:
+   Set **Your Telegram user id** (`telegramOwnerId`) to your own id in `/config` (or run `/relay inbox <plugin>`: it asks "Is this you?" and saves it). relay never picks one for you:
    only this id's replies and taps reach a session, and messages from anyone else are dropped unread.
 5. Turn **Relay on** (`enabled`) and switch on the kinds you want (next section).
 6. Run `/relay test`. A test message arrives in the bot's chat.
@@ -267,9 +267,9 @@ relay never deletes an item, and never writes in a plugin's `by/<plugin>/` folde
 
 | Command | What it does |
 |---|---|
-| `/relay inbox [plugin]` | Sets the inbox up in a few questions: which bot (if you have several), which plugin, "is this you?" for your Telegram id. It saves the id and the route, turns the schedule on, and ends with `ready: @bot -> plugin`. Run it again any time: it skips what is known. `/relay inbox new` says how to add another bot (the token goes in `bots.env`, never in chat). |
-| `/relay setup` | Checks the bot and lists the ids that wrote to it (id and name only). |
-| `/relay status` | Each bot (connected or rejected), the owner id, which session reads replies, and the last five messages sent, held and not delivered, with reasons. With an inbox: who reads each inbox bot, items saved today, the last collect run, unsorted items, plugins' asks, each mailbox and how much of it is done, the store's size, and whether the job is on. |
+| `/relay inbox [plugin]` | Sets the inbox up in a few questions: which bot (if you have several), which plugin, "is this you?" for your Telegram id. It saves the id and the route, turns the schedule on, and ends with `ready: @bot -> plugin` and which bot receives and which sends notices; `/relay test` works right after. Run it again any time: it skips what is known. `/relay inbox new` says how to add another bot (the token goes in `bots.env`, never in chat). |
+| `/relay setup` | Checks the bot and lists the ids that wrote to it (id and name only). Ends with which bot receives and which bot sends notices. |
+| `/relay status` | Each bot (connected or rejected), which bot sends notices and where its token comes from, the owner id, which session reads replies, and the last five messages sent, held and not delivered, with reasons. With an inbox: who reads each inbox bot, items saved today, the last collect run, unsorted items, plugins' asks, each mailbox and how much of it is done, the store's size, and whether the job is on. |
 | `/relay test` | Sends a test message to the owner. |
 | `/relay collect` | Reads each inbox bot no session reads now, saves and sorts its messages, then stops. The scheduled job runs it. |
 | `/relay schedule on` / `off` | Writes (or removes) the OS job that runs `/relay collect` every `inboxCollectMinutes`. |
