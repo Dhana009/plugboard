@@ -916,22 +916,54 @@ async function whoReads($: EngineInterface, rt: Runtime, lease: Lease | null): P
   return `session ${lease.sessionId.slice(0, 8)}${session === null ? '' : ` (${session.project})`}`
 }
 
-/** Tells the owner once, through the hub (its Home tab), about each plugin that asks to read a bot and is in no route. */
+/**
+ * Tells the owner once, through the hub (its Home tab), about each plugin that asks to read a bot and is in no route.
+ * A plugin that had a route and lost it (an edit of inboxRoutes dropped it, even the last one) is told once more, as a
+ * warning: what the owner sends that bot stops reaching it, and nothing else would say so (found 2026-12-10: a memory
+ * bot unread for 4 days). asks-told.json: {"told": ["<plugin>:<why>"], "linked": ["<plugin>"]}; an older file is the
+ * told list alone.
+ */
 async function tellAsks($: EngineInterface, rt: Runtime): Promise<void> {
-  const told = await readJson($, `${rt.dir}/asks-told.json`)
-  const known = new Set(Array.isArray(told) ? told.map(String) : [])
+  const raw = await readJson($, `${rt.dir}/asks-told.json`)
+  const saved = (Array.isArray(raw) ? { told: raw } : (raw ?? {})) as { told?: unknown; linked?: unknown }
+  const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
   const linked = new Set(rt.inbox.routes.flatMap(route => route.plugins))
-  const fresh = (await readAsks(ioOf($, rt), rt.dir)).filter(ask => !linked.has(ask.plugin) && !known.has(`${ask.plugin}:${ask.why}`))
-  for (const ask of fresh) {
+  const wasLinked = new Set(list(saved.linked))
+  const asks = await readAsks(ioOf($, rt), rt.dir)
+  // A linked plugin's ask is forgotten as told, so losing its route later tells the owner again.
+  const linkedKeys = new Set(asks.filter(ask => linked.has(ask.plugin)).map(ask => `${ask.plugin}:${ask.why}`))
+  const told = new Set(list(saved.told).filter(key => !linkedKeys.has(key)))
+  const keep = new Set(linked)
+  const send = async (notice: Parameters<typeof $.mods.notify>[0], plugin: string, key?: string) => {
     try {
-      await $.mods.notify({ level: 'info', title: `${ask.plugin} asks to read a bot`, body: `${ask.why === '' ? '' : `${ask.why}\n`}Run /relay inbox ${ask.plugin} to set it up.`, topic: 'x.relay.ask' })
+      await $.mods.notify(notice)
+      if (key !== undefined) told.add(key)
     } catch {
-      // The hub did not answer: /relay status shows the ask anyway.
+      // The hub did not answer: a lost route stays marked, so the next session warns again.
+      if (wasLinked.has(plugin)) keep.add(plugin)
+      else if (key !== undefined) told.add(key) // an ask: /relay status shows it anyway
     }
-    known.add(`${ask.plugin}:${ask.why}`)
   }
-  if (fresh.length > 0) await writeJson($, `${rt.dir}/asks-told.json`, [...known])
+  for (const ask of asks) {
+    const key = `${ask.plugin}:${ask.why}`
+    if (linked.has(ask.plugin) || told.has(key)) continue
+    await send(wasLinked.has(ask.plugin)
+      ? lostNotice(ask.plugin)
+      : { level: 'info', title: `${ask.plugin} asks to read a bot`, body: `${ask.why === '' ? '' : `${ask.why}\n`}Run /relay inbox ${ask.plugin} to set it up.`, topic: 'x.relay.ask' }, ask.plugin, key)
+  }
+  // A plugin linked by hand with no ask file is watched too.
+  for (const plugin of wasLinked) if (!linked.has(plugin) && !asks.some(ask => ask.plugin === plugin)) await send(lostNotice(plugin), plugin)
+  const next = { told: [...told].sort(), linked: [...keep].sort() }
+  if (JSON.stringify(next) !== JSON.stringify(raw)) await writeJson($, `${rt.dir}/asks-told.json`, next)
 }
+
+/** The warning for a plugin whose route was taken out of inboxRoutes. */
+const lostNotice = (plugin: string) => ({
+  level: 'warning' as const,
+  title: `${plugin} lost its bot`,
+  body: `inboxRoutes no longer names ${plugin}, so what you send its bot does not reach it.\nRun /relay inbox ${plugin} to link it again.`,
+  topic: 'x.relay.ask',
+})
 
 /** The inbox part of /relay status (design, "Observability"). */
 async function inboxStatus($: EngineInterface, rt: Runtime, named: ReadonlyMap<string, Bot>): Promise<string[]> {
@@ -1249,11 +1281,14 @@ async function startUp($: EngineInterface, rt: Runtime): Promise<void> {
     $.ui.log(`${NAME}: the hub did not answer: ${messageOf(error)}`, { to: 'debug' })
   }
   const hasInbox = rt.inbox.routes.length > 0
-  if (!rt.settings.enabled && !hasInbox) return checkBots($, rt)
+  if (!rt.settings.enabled && !hasInbox) {
+    if (rt.isInteractive) await tellAsks($, rt) // a route just taken out still warns with sending off
+    return checkBots($, rt)
+  }
   await saveSelf($, rt)
   await checkBots($, rt)
   if (!rt.isInteractive) return
-  if (hasInbox) await tellAsks($, rt)
+  await tellAsks($, rt)
   rt.timers.push($.clock.every(HEARTBEAT_MS, () => void heartbeat($, rt).catch(error => $.ui.log(`${NAME}: ${messageOf(error)}`, { to: 'debug' }))))
   rt.timers.push($.clock.every(INBOX_MS, () => void consumeInbox($, rt).catch(() => undefined)))
   for (const bot of rt.bots) await tickLease($, rt, bot)

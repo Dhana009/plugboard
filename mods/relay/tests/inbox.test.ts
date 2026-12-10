@@ -563,6 +563,31 @@ test('/relay status shows each inbox bot, unsorted items, asks waiting, mailboxe
   expect(hub.notified.map(notice => notice.title)).toEqual(['ci-watch asks to read a bot'])
 })
 
+// Guards: an edit of inboxRoutes drops a plugin's bot and nothing says so, so what the owner sends is lost for days.
+test('a plugin that had a route and lost it is told again, as a warning; one still linked is not', { plugins, options: { ...ON, inboxRoutes: '@default_bot=research' } }, async ($, on) => {
+  const seen = world(on, { files: {
+    [`${DIR}/asks/second-nature.json`]: JSON.stringify({ plugin: 'second-nature', why: 'turns voice notes into notes', tag: '#sn' }),
+    [`${DIR}/asks/research.json`]: JSON.stringify({ plugin: 'research', why: '', tag: '' }),
+    [`${DIR}/asks-told.json`]: JSON.stringify({ told: [], linked: ['research', 'second-nature', 'by-hand'] }),
+  } })
+  const hub = fakeHub(on)
+  await lead($, seen)
+  expect(hub.notified.map(notice => [notice.level, notice.title])).toEqual([['warning', 'second-nature lost its bot'], ['warning', 'by-hand lost its bot']])
+  expect(JSON.parse(seen.files.get(`${DIR}/asks-told.json`) ?? '{}')).toEqual({ told: ['second-nature:turns voice notes into notes'], linked: ['research'] })
+})
+
+// Guards: emptying inboxRoutes (the last route gone) loses the bot with no word, the commonest way to lose it.
+test('the last route taken out still warns, and marks it told', { plugins, options: { ...ON, inboxRoutes: '' } }, async ($, on) => {
+  const seen = world(on, { files: {
+    [`${DIR}/asks/second-nature.json`]: JSON.stringify({ plugin: 'second-nature', why: '', tag: '' }),
+    [`${DIR}/asks-told.json`]: JSON.stringify({ told: [], linked: ['second-nature'] }),
+  } })
+  const hub = fakeHub(on)
+  await lead($, seen)
+  expect(hub.notified.map(notice => notice.title)).toEqual(['second-nature lost its bot'])
+  expect(JSON.parse(seen.files.get(`${DIR}/asks-told.json`) ?? '{}')).toEqual({ told: ['second-nature:'], linked: [] })
+})
+
 // Guards: the scheduled job runs the wrong command, without RELAY_COLLECT, or keeps sending its text to the model as a
 // prompt once relay is gone (the cost guard), or is installed differently per system.
 test('/relay schedule on writes the OS job and its cost guard and installs it; off takes it out', { plugins, options: { ...ONE, inboxCollectMinutes: 7 } }, async ($, on) => {

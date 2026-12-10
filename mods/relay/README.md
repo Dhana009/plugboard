@@ -211,7 +211,8 @@ unchanged.
 
 * **Ask.** Write `asks/<plugin>.json` when the plugin is installed or set up:
   `{"plugin": "second-nature", "why": "turns your voice notes into notes", "tag": "#sn"}`. relay shows the ask to the
-  owner, who adds the plugin to a bot's entry in `inboxRoutes`. Your name is always a tag that sorts a message to
+  owner, who adds the plugin to a bot's entry in `inboxRoutes`. Since 0.6.1, a plugin that had a route and lost it
+  (an edit of `inboxRoutes` dropped it) is told again, as a warning: "<plugin> lost its bot". Your name is always a tag that sorts a message to
   you; `tag` is an extra, short one (it counts for nobody on a bot where another plugin asked for the same). relay
   sorts a message to a plugin only from a bot the owner has linked it to. That is sorting, not a lock: the files are
   plain files that any installed plugin can read, so install only plugins you trust with your inbox.
